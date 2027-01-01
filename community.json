@@ -7,6 +7,13 @@
       "author": "Swordpdf",
       "description": "Frame Generation NG for PS5. Releases include the standard build and the LSFG lossless build.",
       "category": "Graphics"
+    },
+    {
+      "repo": "MiladRTX/Breeze",
+      "name": "Breeze",
+      "author": "MiladRTX",
+      "description": "Custom fan curve for the PS5 with a web panel, live CPU/GPU temps, 24-hour history, and presets.",
+      "category": "System"
     }
   ]
 }
