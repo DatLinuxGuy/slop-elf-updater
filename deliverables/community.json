@@ -1,0 +1,12 @@
+{
+  "name": "Slop ELF Updater Community",
+  "repos": [
+    {
+      "repo": "Swordpdf/ps5-fgng",
+      "name": "FG NG",
+      "author": "Swordpdf",
+      "description": "Frame Generation NG for PS5. Releases include the standard build and the LSFG lossless build.",
+      "category": "Graphics"
+    }
+  ]
+}

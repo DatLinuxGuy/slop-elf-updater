@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Slop ELF Updater</title>
+<style>
+  :root {
+    --bg: #0a0f1e;
+    --surface: #131b31;
+    --surface2: #1b2644;
+    --border: #263459;
+    --text: #eef2ff;
+    --muted: #93a3c8;
+    --accent: #3b82f6;
+    --accent-h: #2563eb;
+    --green: #22c55e;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+    padding-bottom: 84px;
+  }
+  header {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(10, 15, 30, 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .brand { display: flex; flex-direction: column; }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.2px; }
+  .brand small { color: var(--muted); font-size: 12px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--surface2); color: var(--muted); border: 1px solid var(--border);
+  }
+  .pill.ok { color: #86efac; border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.12); }
+  .pill.warn { color: #fde68a; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.15); }
+  main { max-width: 720px; margin: 0 auto; padding: 14px; }
+  .banner {
+    display: none; align-items: center; justify-content: space-between; gap: 10px;
+    background: linear-gradient(135deg, rgba(245,158,11,0.18), rgba(59,130,246,0.16));
+    border: 1px solid rgba(245,158,11,0.45);
+    border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px;
+  }
+  .banner.show { display: flex; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 15px;
+    margin-bottom: 14px;
+  }
+  .card h2 { margin: 0 0 8px 0; font-size: 16px; font-weight: 700; }
+  .card h3 { margin: 0 0 6px 0; font-size: 15px; font-weight: 600; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  input[type="text"], input[type="url"], input[type="password"], input[type="number"] {
+    width: 100%; padding: 13px 14px; font-size: 15px;
+    border-radius: 12px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); outline: none;
+  }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,246,0.2); }
+  button {
+    appearance: none; border: none; border-radius: 12px;
+    padding: 12px 16px; font-size: 14px; font-weight: 600;
+    cursor: pointer; color: #fff; background: var(--accent);
+    min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: opacity .15s, transform .08s;
+  }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.sec { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  button.green { background: #16a34a; }
+  button.amber { background: #d97706; }
+  button.red { background: #dc2626; }
+  button.sm { padding: 8px 12px; min-height: 36px; font-size: 13px; border-radius: 10px; }
+  button.full { width: 100%; }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chip {
+    background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 999px; padding: 7px 12px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .asset-item, .list-item {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 12px; padding: 12px; margin-top: 10px;
+  }
+  .asset-name { font-weight: 700; font-size: 14px; word-break: break-all; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .notes {
+    margin-top: 10px; padding: 10px; border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--border);
+    font-size: 12.5px; color: var(--muted); white-space: pre-wrap; max-height: 150px; overflow-y: auto;
+  }
+  .opt-box {
+    margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(59,130,246,0.07); border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  label.chk { display: flex; align-items: center; gap: 10px; font-size: 13.5px; cursor: pointer; }
+  label.chk input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  nav.bottom {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: rgba(19, 27, 49, 0.96); backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  }
+  nav.bottom button {
+    background: transparent; color: var(--muted); border-radius: 10px;
+    flex-direction: column; gap: 2px; padding: 6px 4px; min-height: 52px; font-size: 11px;
+    position: relative;
+  }
+  nav.bottom button.active { color: #fff; background: rgba(59,130,246,0.18); }
+  nav.bottom .ico { font-size: 18px; line-height: 1; }
+  .badge {
+    position: absolute; top: 4px; right: 14%;
+    background: var(--amber); color: #111; font-size: 10px; font-weight: 800;
+    min-width: 18px; height: 18px; border-radius: 999px; padding: 0 5px;
+    display: none; align-items: center; justify-content: center;
+  }
+  .badge.show { display: inline-flex; }
+  #toast {
+    position: fixed; left: 50%; bottom: 78px; transform: translateX(-50%) translateY(20px);
+    background: #1e293b; color: #fff; border: 1px solid var(--border);
+    padding: 11px 16px; border-radius: 12px; font-size: 13.5px; font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45); opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; max-width: 92vw; text-align: center; z-index: 50;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.err { background: #7f1d1d; border-color: #ef4444; }
+  #toast.ok { background: #14532d; border-color: #22c55e; }
+  pre.logbox {
+    background: #050811; border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px; font-size: 11.5px; color: #cbd5e1; max-height: 240px;
+    overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0 0;
+  }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
+    border-radius: 50%; animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .asset-install-state { margin-top: 7px; overflow-wrap: anywhere; }
+  .asset-install-state .pill, #reposList .pill { white-space: normal; }
+  .meta { overflow-wrap: anywhere; }
+  .brand { min-width: 0; flex: 1; }
+  .brand small { overflow-wrap: anywhere; }
+  #hdrBadge { flex-shrink: 0; }
+  .asset-install-state .pill { display: inline-block; border-radius: 12px; max-width: 100%; box-sizing: border-box; overflow-wrap: break-word; }
+  .asset-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .asset-actions > button { flex: 1 1 130px; width: auto; }
+  .inline-confirm { margin-top: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; overflow-wrap: anywhere; }
+  .inline-confirm p { margin: 0 0 8px; font-size: 13px; }
+  .inline-confirm .row button { flex: 1 1 auto; }
+  .asset-actions .inline-confirm-slot:empty { display: none; }
+  #updateBanner { flex-wrap: wrap; }
+  #updateAllSummary { overflow-wrap: anywhere; }
+  #updateAllSummary h3 { margin: 12px 0 4px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>Slop ELF Updater</h1>
+    <small id="hdrSub">Connecting...</small>
+  </div>
+  <span id="hdrBadge" class="pill">v1.0.6</span>
+</header>
+
+<main>
+  <div id="updateBanner" class="banner">
+    <div>
+      <strong id="bannerText">Updates available</strong>
+      <div class="muted">Tap to review and install newer releases</div>
+    </div>
+    <div class="row">
+      <button class="sm amber" data-action="tab" data-value="repos">View</button>
+      <button class="sm green update-all-btn" data-action="update-all">Update All</button>
+    </div>
+  </div>
+
+  <!-- TAB 1: EXPLORE / FETCH -->
+  <section id="tab-explore" class="tab-panel active">
+    <div class="card">
+      <h2>Fetch Payload from GitHub</h2>
+      <div class="muted" style="margin-bottom:10px">Paste any GitHub repository URL or <code>owner/repo</code> to inspect its latest release <code>.elf</code> files.</div>
+      <div class="row" style="flex-wrap:nowrap">
+        <input id="repoInput" type="url" placeholder="https://github.com/Swordpdf/ps5-fgng" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="fetchBtn" class="full" data-action="fetch">Fetch Latest Release</button>
+      </div>
+      <div class="presets">
+        <span class="muted" style="align-self:center">Example:</span>
+        <button type="button" class="chip" data-action="check-updates">Check for Updates</button>
+        <button type="button" class="chip" data-action="preset" data-value="https://github.com/Swordpdf/ps5-fgng">FG NG (Swordpdf/ps5-fgng)</button>
+      </div>
+    </div>
+
+    <div id="releaseCard" class="card" style="display:none">
+      <div class="row-between">
+        <div>
+          <h2 id="relTitle" style="margin-bottom:2px"></h2>
+          <div id="relMeta" class="muted"></div>
+        </div>
+        <button id="saveRepoBtn" class="sm sec" data-action="save-repo">+ Save to My Repos</button>
+      </div>
+
+      <div id="relNotes" class="notes" style="display:none"></div>
+
+      <div class="opt-box">
+        <label class="chk">
+          <input type="checkbox" id="replaceOldChk" checked>
+          <span>Replace existing version of this payload on the PS5</span>
+        </label>
+        <div>
+          <div class="muted" style="margin-bottom:4px">Optional stable filename (leave blank to use release filename):</div>
+          <input id="customNameInput" type="text" placeholder="e.g. fg-ng.elf (optional)" autocomplete="off">
+        </div>
+      </div>
+
+      <div id="assetsList"></div>
+    </div>
+  </section>
+
+  <!-- TAB 2: MY REPOS -->
+  <section id="tab-repos" class="tab-panel">
+    <div class="card">
+      <div class="row-between">
+        <div>
+          <h2>Saved Repositories</h2>
+          <div class="muted">Track releases and update with one tap</div>
+        </div>
+        <div class="row">
+          <button id="checkUpdBtn" class="sm" data-action="check-updates">Check Updates</button>
+          <button id="updateAllBtn" class="sm green update-all-btn" data-action="update-all">Update All</button>
+        </div>
+      </div>
+      <div id="updateAllSummary" style="display:none;margin-top:12px" aria-live="polite"></div>
+      <div id="reposList" style="margin-top:8px"></div>
+      <div class="row" style="margin-top:14px">
+        <button id="clearReposBtn" class="full sec" type="button" data-action="ask-clear-repos">Clear Repo List</button>
+      </div>
+      <div id="clearReposConfirm" class="opt-box" style="display:none;margin-top:10px">
+        <div style="margin-bottom:10px">Remove all repositories from My Repos? You can keep their ELF files or delete those files from the PS5. Backups in the old etaHEN folder are not deleted.</div>
+        <div class="row">
+          <button id="confirmClearReposBtn" class="sm" type="button" data-action="confirm-clear-repos" data-value="0">Clear List Only</button>
+          <button id="confirmClearReposElfBtn" class="sm red" type="button" data-action="confirm-clear-repos" data-value="1">Clear List &amp; Delete ELFs</button>
+          <button class="sm sec" type="button" data-action="cancel-clear-repos">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB: COMMUNITY -->
+  <section id="tab-community" class="tab-panel">
+    <div class="card">
+      <div class="row-between">
+        <h2>Community</h2>
+        <button id="communityRefreshBtn" class="sm sec" data-action="refresh-community">Refresh</button>
+      </div>
+      <div class="muted" style="margin-top:6px">Payload repositories shared by the community. Tap <b>View Release</b> to see the latest <code>.elf</code> files, or <b>Add to My Repos</b> to follow one for updates.</div>
+      <div id="communityNotice" class="muted" style="display:none;margin-top:8px"></div>
+      <div id="communityList" style="margin-top:8px"><div class="muted">Loading...</div></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: INSTALLED -->
+  <section id="tab-installed" class="tab-panel">
+    <div class="card">
+      <div class="row-between">
+        <div>
+          <h2>Installed Payloads</h2>
+          <div class="muted" id="installedDirLabel">/data/pldmgr/payloads</div>
+        </div>
+        <button class="sm sec" data-action="refresh-installed">Refresh</button>
+      </div>
+      <div id="installedList" style="margin-top:8px"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: SETTINGS & LOGS -->
+  <section id="tab-settings" class="tab-panel">
+    <div class="card">
+      <h2>Settings</h2>
+      <div style="margin-top:10px">
+        <div class="muted" style="margin-bottom:4px">Payload Folder on PS5</div>
+        <input id="setPayloadDir" type="text" placeholder="/data/pldmgr/payloads">
+        <div class="presets">
+          <button type="button" id="pmDirPreset" class="chip" data-action="set-dir" data-value="/data/pldmgr/payloads">Payload Manager: /data/pldmgr/payloads</button>
+          <button type="button" class="chip" data-action="set-dir" data-value="/data/etaHEN/payloads">etaHEN: /data/etaHEN/payloads</button>
+          <button type="button" class="chip" data-action="set-dir" data-value="/data/payloads">/data/payloads</button>
+        </div>
+        <div class="muted" style="margin-top:8px">Choose a folder, then tap Save Settings. Payload Manager stores each payload in its own subfolder.</div>
+        <div class="presets">
+          <button type="button" class="chip" data-action="copy-legacy">Copy etaHEN payloads to Payload Manager</button>
+        </div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div class="muted" style="margin-bottom:4px">GitHub Personal Access Token (optional, avoids API rate limits)</div>
+        <input id="setToken" type="password" placeholder="ghp_... (leave blank to keep current)">
+        <div id="tokenStatus" class="muted" style="margin-top:4px"></div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div class="muted" style="margin-bottom:4px">Community List URL</div>
+        <input id="setCommunityUrl" type="url" placeholder="https://raw.githubusercontent.com/.../community.json">
+        <div id="communityUrlStatus" class="muted" style="margin-top:4px">Leave blank to use the default list.</div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div class="muted" style="margin-bottom:4px">Local elfldr Port (for Run Now)</div>
+        <input id="setElfldrPort" type="number" value="9021">
+      </div>
+
+      <div style="margin-top:14px; display:flex; flex-direction:column; gap:10px">
+        <label class="chk">
+          <input type="checkbox" id="setNotif" checked>
+          <span>Show PS5 on-screen notifications</span>
+        </label>
+        <label class="chk">
+          <input type="checkbox" id="setInsecure">
+          <span>Skip TLS cert check (only if PS5 clock is unsynced)</span>
+        </label>
+      </div>
+
+      <div class="row" style="margin-top:14px">
+        <button class="full green" data-action="save-settings">Save Settings</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row-between">
+        <h2>Activity Log</h2>
+        <button class="sm sec" data-action="refresh-logs">Refresh</button>
+      </div>
+      <pre id="logBox" class="logbox">Loading...</pre>
+    </div>
+
+    <div class="card">
+      <h2>Server Control</h2>
+      <div class="muted" style="margin-bottom:10px">Cleanly stop the background Slop ELF Updater server on the PS5.</div>
+      <button class="full red" data-action="shutdown">Stop Slop ELF Updater Server</button>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom">
+  <button id="nav-explore" class="active" data-action="tab" data-value="explore">
+    <span class="ico">&#128269;</span><span>Explore</span>
+  </button>
+  <button id="nav-repos" data-action="tab" data-value="repos">
+    <span class="ico">&#128230;</span><span>My Repos</span>
+    <span id="repoUpdBadge" class="badge">0</span>
+  </button>
+  <button id="nav-community" data-action="tab" data-value="community">
+    <span class="ico">&#127760;</span><span>Community</span>
+  </button>
+  <button id="nav-installed" data-action="tab" data-value="installed">
+    <span class="ico">&#128193;</span><span>Installed</span>
+  </button>
+  <button id="nav-settings" data-action="tab" data-value="settings">
+    <span class="ico">&#9881;</span><span>Settings</span>
+  </button>
+</nav>
+
+<div id="toast"></div>
+
+<script>
+let currentRelease = null;
+let statusCache = null;
+let savedRepos = [];
+let savedReposRevision = 0;
+let savingRepos = new Set();
+let reposLoadSequence = 0;
+
+function postJson(path, data) {
+  return api(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data || {})
+  });
+}
+
+function updateSaveRepoButton() {
+  const btn = document.getElementById('saveRepoBtn');
+  const clear = document.getElementById('clearReposBtn');
+  if (clear) clear.disabled = savedRepos.length === 0;
+  if (!btn || !currentRelease) return;
+  const key = currentRelease.full_name.toLowerCase();
+  const saved = savedRepos.includes(key);
+  const saving = savingRepos.has(key);
+  btn.disabled = saved || saving;
+  btn.textContent = saved ? 'Already in My Repos' : (saving ? 'Saving...' : '+ Save to My Repos');
+}
+
+function setSavedRepos(repos) {
+  savedRepos = (repos || []).map(r => r.full_name.toLowerCase());
+  updateSaveRepoButton();
+  refreshCommunityButtons();
+}
+
+function markRepoSaved(name, saved) {
+  savedReposRevision++;
+  const key = name.toLowerCase();
+  savedRepos = savedRepos.filter(r => r !== key);
+  if (saved) savedRepos.push(key);
+  updateSaveRepoButton();
+  refreshCommunityButtons();
+}
+
+async function syncSavedRepos() {
+  const revision = savedReposRevision;
+  try {
+    const data = await api('/api/repos');
+    if (revision === savedReposRevision) setSavedRepos(data.repos);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function installStateHtml(a) {
+  if (!a.installed) return '';
+  let text = 'Installed on PS5';
+  let cls = 'ok';
+  if (a.install_status === 'older') {
+    text = 'Installed · Older version on PS5: ' + a.disk_file;
+    cls = 'warn';
+  } else if (a.install_status === 'newer') {
+    text = 'Installed · Newer version on PS5: ' + a.disk_file;
+  } else if (a.install_status === 'family') {
+    text = 'Installed on PS5: ' + a.disk_file;
+  }
+  return '<div class="asset-install-state"><span class="pill ' + cls + '">' + esc(text) + '</span></div>';
+}
+
+let releaseRefreshSequence = 0;
+let payloadActionBusy = false;
+
+async function refreshReleaseDisk() {
+  if (!currentRelease) return;
+  const rel = currentRelease;
+  const sequence = ++releaseRefreshSequence;
+  try {
+    const data = await postJson('/api/release-disk', {
+      repo: rel.full_name,
+      tag: rel.tag_name,
+      assets: (rel.elves || []).map(a => a.name)
+    });
+    if (currentRelease !== rel || sequence !== releaseRefreshSequence) return;
+    (data.elves || []).forEach((d, idx) => {
+      const a = rel.elves[idx];
+      if (!a || a.name !== d.name) return;
+      const changed = !!a.installed !== !!d.installed || (a.disk_file || '') !== (d.disk_file || '');
+      a.installed = d.installed;
+      a.install_status = d.install_status;
+      a.disk_file = d.disk_file;
+      a.disk_version = d.disk_version;
+      const item = document.querySelectorAll('#assetsList .asset-item')[idx];
+      if (!item) return;
+      const holder = item.querySelector('.asset-status');
+      if (holder) holder.innerHTML = installStateHtml(a);
+      const btn = document.getElementById('dlBtn-' + idx);
+      const actions = item.querySelector('.asset-actions');
+      if (actions && !(btn && btn.disabled)) {
+        if (changed) actions.innerHTML = assetActionsHtml(a, idx);
+        else if (btn) btn.textContent = installButtonText(a);
+      }
+    });
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function installButtonText(a) {
+  if (!a.installed) return 'Download & Install to PS5';
+  return 'Re-download';
+}
+
+function assetActionsHtml(a, idx) {
+  return '<button class="full green" id="dlBtn-' + idx + '" data-action="install" data-value="' + idx + '">' + esc(installButtonText(a)) + '</button>' +
+    (a.installed ? '<button class="full red" data-action="ask-remove-elf" data-value="' + esc(a.disk_file) + '">Remove ELF</button>' : '') +
+    '<div class="inline-confirm-slot" style="width:100%"></div>';
+}
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function fmtBytes(b) {
+  if (!b || b <= 0) return 'size unknown';
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / (1024 * 1024)).toFixed(2) + ' MB';
+}
+
+function fmtDate(s) {
+  if (!s) return '';
+  if (typeof s === 'number') return new Date(s * 1000).toLocaleString();
+  try { return new Date(s).toLocaleDateString(); } catch { return s; }
+}
+
+let toastTimer = null;
+function toast(msg, type) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'show' + (type ? ' ' + type : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3600);
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('nav.bottom button').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+  if (name === 'repos') loadRepos();
+  if (name === 'installed') loadInstalled();
+  if (name === 'community') loadCommunity();
+  if (name === 'settings') { loadStatus(); loadLogs(); }
+  if (name === 'explore') { syncSavedRepos(); refreshReleaseDisk(); }
+}
+
+async function api(path, opts) {
+  let res;
+  try {
+    res = await fetch(path, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {}));
+  } catch (e) {
+    console.error('Request failed:', path, e);
+    throw new Error('Could not reach the PS5 (' + path.split('?')[0] + '). Check that Slop ELF Updater is still running and try again.');
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch { data = { ok: res.ok, raw: text }; }
+  if (!res.ok || (data && data.ok === false)) {
+    throw new Error((data && data.error) || ('HTTP ' + res.status));
+  }
+  return data;
+}
+
+async function loadStatus() {
+  try {
+    const s = await api('/api/status');
+    statusCache = s;
+    document.getElementById('hdrSub').textContent = s.url + '  •  ' + s.payload_dir;
+    const hb = document.getElementById('hdrBadge');
+    hb.textContent = 'v' + s.version;
+    hb.className = 'pill ok';
+    document.getElementById('installedDirLabel').textContent = s.payload_dir;
+
+    const u = s.updates_available || 0;
+    const badge = document.getElementById('repoUpdBadge');
+    badge.textContent = u;
+    badge.className = u > 0 ? 'badge show' : 'badge';
+    const banner = document.getElementById('updateBanner');
+    if (u > 0) {
+      document.getElementById('bannerText').textContent = u + ' payload update' + (u === 1 ? '' : 's') + ' available';
+      banner.classList.add('show');
+    } else {
+      banner.classList.remove('show');
+    }
+
+    document.getElementById('setPayloadDir').value = s.settings.payload_dir || '';
+    if (s.payload_manager_dir) document.getElementById('pmDirPreset').dataset.value = s.payload_manager_dir;
+    document.getElementById('setElfldrPort').value = s.settings.elfldr_port || 9021;
+    const cu = document.getElementById('setCommunityUrl');
+    if (cu && document.activeElement !== cu) cu.value = s.settings.community_url || '';
+    const cus = document.getElementById('communityUrlStatus');
+    if (cus) cus.textContent = s.settings.community_url ? 'Using a custom Community list.' :
+      ('Default: ' + (s.settings.community_default_url || '') + '. Leave blank to keep the default.');
+    document.getElementById('setNotif').checked = !!s.settings.notifications;
+    document.getElementById('setInsecure').checked = !!s.settings.insecure_tls;
+    document.getElementById('tokenStatus').textContent = s.settings.has_token
+      ? 'A GitHub token is currently saved.'
+      : 'No token set (uses unauthenticated API + web fallback).';
+  } catch (e) {
+    document.getElementById('hdrSub').textContent = 'Offline / unreachable';
+  }
+}
+
+function usePreset(url) {
+  document.getElementById('repoInput').value = url;
+  fetchRelease(url);
+}
+
+async function fetchRelease(overrideUrl) {
+  const input = document.getElementById('repoInput');
+  const url = (overrideUrl || input.value || '').trim();
+  if (!url) { toast('Paste a GitHub repository URL first', 'err'); return; }
+  input.value = url;
+
+  const btn = document.getElementById('fetchBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Fetching release...';
+  try {
+    const rel = await api('/api/github/release?url=' + encodeURIComponent(url));
+    currentRelease = rel;
+    if (rel.saved !== undefined) markRepoSaved(rel.full_name, !!rel.saved);
+    renderRelease(rel);
+    syncSavedRepos();
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Fetch Latest Release';
+  }
+}
+
+function renderRelease(rel) {
+  const card = document.getElementById('releaseCard');
+  card.style.display = 'block';
+  updateSaveRepoButton();
+  document.getElementById('relTitle').textContent = rel.full_name + '  (' + rel.tag_name + ')';
+  let meta = [];
+  if (rel.release_name && rel.release_name !== rel.tag_name) meta.push(rel.release_name);
+  if (rel.published_at) meta.push('Released ' + fmtDate(rel.published_at));
+  if (rel.prerelease) meta.push('Pre-release');
+  if (rel.from_html_fallback) meta.push('Web fallback');
+  document.getElementById('relMeta').textContent = meta.join(' • ');
+
+  const notes = document.getElementById('relNotes');
+  if (rel.body && rel.body.trim()) {
+    notes.style.display = 'block';
+    notes.textContent = rel.body.trim();
+  } else {
+    notes.style.display = 'none';
+  }
+
+  const list = document.getElementById('assetsList');
+  if (!rel.elves || rel.elves.length === 0) {
+    list.innerHTML = '<div class="asset-item"><div class="asset-name">No .elf files found in this release</div><div class="meta">Found ' + (rel.total_assets || 0) + ' non-ELF asset(s).</div></div>';
+    return;
+  }
+
+  list.innerHTML = rel.elves.map((a, idx) =>
+    '<div class="asset-item">' +
+      '<div class="asset-name">' + esc(a.name) + '</div>' +
+      '<div class="meta">' + fmtBytes(a.size) + (a.updated_at ? ' • ' + fmtDate(a.updated_at) : '') + '</div>' +
+      '<div class="asset-status">' + installStateHtml(a) + '</div>' +
+      '<div class="asset-actions">' + assetActionsHtml(a, idx) + '</div>' +
+    '</div>'
+  ).join('');
+}
+
+async function installAsset(idx) {
+  if (!currentRelease || !currentRelease.elves[idx]) return;
+  if (payloadActionBusy) { toast('Wait for the current download or removal to finish', 'err'); return; }
+  const rel = currentRelease;
+  const a = rel.elves[idx];
+  const btn = document.getElementById('dlBtn-' + idx);
+  const redownload = !!a.installed;
+  const targetName = document.getElementById('customNameInput').value.trim();
+  const replaceOld = redownload ? true : document.getElementById('replaceOldChk').checked;
+
+  payloadActionBusy = true;
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Downloading...';
+  const actions = btn.closest('.asset-actions');
+  if (actions) actions.querySelectorAll('[data-action="ask-remove-elf"]').forEach(b => { b.disabled = true; });
+  try {
+    const res = await postJson('/api/install', {
+      repo: rel.full_name,
+      asset_url: a.download_url,
+      asset_name: a.name,
+      target_name: targetName,
+      tag: rel.tag_name,
+      replace_old: replaceOld,
+      save_repo: true
+    });
+    let msg = (redownload ? 'Re-downloaded ' : 'Installed ') + res.filename + ' (' + fmtBytes(res.bytes) + ')';
+    if (res.removed_old) msg += ' • replaced ' + res.removed_old;
+    if (res.warning) msg += ' • ' + res.warning;
+    toast(msg, res.warning ? 'err' : 'ok');
+    markRepoSaved(rel.full_name, true);
+    loadStatus();
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    payloadActionBusy = false;
+    btn.disabled = false;
+    btn.textContent = installButtonText(a);
+    if (actions) actions.querySelectorAll('[data-action="ask-remove-elf"]').forEach(b => { b.disabled = false; });
+    await refreshReleaseDisk();
+    loadRepos();
+  }
+}
+
+
+let communityLoading = false;
+async function loadCommunity() {
+  const box = document.getElementById('communityList');
+  const notice = document.getElementById('communityNotice');
+  if (communityLoading) return;
+  communityLoading = true;
+  if (!box.children.length || box.textContent.trim() === 'Loading...') box.innerHTML = '<div class="muted">Loading community list...</div>';
+  try {
+    await syncSavedRepos();
+    const res = await api('/api/community');
+    const repos = res.repos || [];
+    if (res.warning) {
+      notice.style.display = 'block';
+      notice.textContent = res.warning;
+    } else {
+      notice.style.display = 'none';
+      notice.textContent = '';
+    }
+    if (!repos.length) {
+      box.innerHTML = '<div class="muted">No community repositories listed yet.</div>';
+      return;
+    }
+    box.innerHTML = repos.map(r => {
+      const saved = savedRepos.includes(String(r.repo).toLowerCase());
+      return '<div class="list-item community-item" data-repo="' + esc(r.repo) + '">' +
+        '<div class="row-between">' +
+          '<div><div class="asset-name">' + esc(r.name || r.repo) + '</div>' +
+          '<div class="meta">by ' + esc(r.author || '') + ' &middot; ' + esc(r.repo) + '</div></div>' +
+          (r.category ? '<span class="pill">' + esc(r.category) + '</span>' : '') +
+        '</div>' +
+        (r.description ? '<div class="meta" style="margin-top:6px">' + esc(r.description) + '</div>' : '') +
+        '<div class="row" style="margin-top:10px">' +
+          '<button class="sm" data-action="community-view" data-value="' + esc(r.repo) + '">View Release</button>' +
+          '<button class="sm ' + (saved ? 'sec' : 'green') + '" data-action="community-add" data-value="' + esc(r.repo) + '"' +
+            (saved ? ' disabled' : '') + '>' + (saved ? 'Already in My Repos' : 'Add to My Repos') + '</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  } catch (e) {
+    box.innerHTML = '<div class="muted">Could not load the community list: ' + esc(e.message) + '</div>';
+  } finally {
+    communityLoading = false;
+  }
+}
+
+function refreshCommunityButtons() {
+  document.querySelectorAll('.community-item').forEach(card => {
+    const btn = card.querySelector('[data-action="community-add"]');
+    if (!btn) return;
+    const saved = savedRepos.includes(String(card.dataset.repo).toLowerCase());
+    btn.disabled = saved;
+    btn.textContent = saved ? 'Already in My Repos' : 'Add to My Repos';
+    btn.classList.toggle('green', !saved);
+    btn.classList.toggle('sec', saved);
+  });
+}
+
+async function addCommunityRepo(repo, btn) {
+  const key = String(repo).toLowerCase();
+  if (savedRepos.includes(key) || savingRepos.has(key)) { refreshCommunityButtons(); return; }
+  savingRepos.add(key);
+  if (btn) { btn.disabled = true; btn.textContent = 'Adding...'; }
+  try {
+    await postJson('/api/repos', { url: repo, label: repo });
+    markRepoSaved(repo, true);
+    toast('Added ' + repo + ' to My Repos', 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    savingRepos.delete(key);
+    refreshCommunityButtons();
+    loadRepos();
+  }
+}
+
+async function saveCurrentRepo() {
+  if (!currentRelease) return;
+  const rel = currentRelease;
+  const key = rel.full_name.toLowerCase();
+  if (savedRepos.includes(key) || savingRepos.has(key)) {
+    updateSaveRepoButton();
+    return;
+  }
+  savingRepos.add(key);
+  updateSaveRepoButton();
+  try {
+    await postJson('/api/repos', {
+      url: rel.full_name,
+      label: rel.full_name,
+      tag: rel.tag_name,
+      assets: (rel.elves || []).map(a => a.name)
+    });
+    markRepoSaved(rel.full_name, true);
+    toast('Saved ' + rel.full_name, 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    savingRepos.delete(key);
+    updateSaveRepoButton();
+  }
+}
+
+async function loadRepos() {
+  const box = document.getElementById('reposList');
+  const sequence = ++reposLoadSequence;
+  const revision = savedReposRevision;
+  try {
+    const data = await api('/api/repos');
+    if (sequence !== reposLoadSequence || revision !== savedReposRevision) return;
+    const repos = data.repos || [];
+    setSavedRepos(repos);
+    if (repos.length === 0) {
+      document.getElementById('clearReposConfirm').style.display = 'none';
+      box.innerHTML = '<div class="muted">No saved repositories yet. Fetch any GitHub URL in Explore!</div>';
+      return;
+    }
+    box.innerHTML = repos.map(r => {
+      const installed = r.installed !== undefined ? r.installed : !!(r.installed_tag || r.installed_file);
+      const statusPill = r.has_update
+        ? '<span class="pill warn">Update: ' + esc(r.latest_tag) + '</span>'
+        : (installed
+            ? '<span class="pill ok">Installed on PS5' + (r.installed_tag ? ': ' + esc(r.installed_tag) : '') + '</span>'
+            : '<span class="pill">Not installed</span>');
+      const files = r.disk_files || (r.installed_file ? [r.installed_file] : []);
+      return '<div class="list-item">' +
+        '<div class="row-between">' +
+          '<div><div class="asset-name">' + esc(r.label || r.full_name) + '</div><div class="meta">' + esc(r.full_name) + '</div></div>' +
+          statusPill +
+        '</div>' +
+        (files.length ? '<div class="meta">' + (r.has_update ? 'Installed on PS5 · ' : '') + 'File: ' +
+          files.map(f => '<code>' + esc(f) + '</code>').join(', ') +
+          (r.latest_tag ? ' • Latest: ' + esc(r.latest_tag) : '') + '</div>' :
+          (r.latest_tag ? '<div class="meta">Latest release: ' + esc(r.latest_tag) + '</div>' : '')) +
+        '<div class="row" style="margin-top:10px">' +
+          '<button class="sm ' + (r.has_update ? 'amber' : '') + '" data-action="inspect" data-value="' + esc(r.full_name) + '">' + (r.has_update ? 'Update Now' : 'View Release') + '</button>' +
+          (files.length ? '<button class="sm amber" data-action="ask-remove-elf" data-value="' + esc(JSON.stringify(files)) + '">Remove ELF</button>' : '') +
+          '<button class="sm sec" data-action="remove-repo" data-value="' + esc(r.full_name) + '">Remove Repo</button>' +
+        '</div>' +
+        '<div class="inline-confirm-slot"></div>' +
+      '</div>';
+    }).join('');
+  } catch (e) {
+    box.innerHTML = '<div class="muted">Error: ' + esc(e.message) + '</div>';
+  }
+}
+
+function inspectSaved(fullName) {
+  switchTab('explore');
+  document.getElementById('repoInput').value = 'https://github.com/' + fullName;
+  fetchRelease('https://github.com/' + fullName);
+}
+
+function cardOf(btn) {
+  return btn && btn.closest ? btn.closest('.asset-item, .list-item') : null;
+}
+
+function showCardConfirmation(card, message, choices) {
+  if (!card) return;
+  let slot = card.querySelector('.inline-confirm-slot');
+  if (!slot) {
+    slot = document.createElement('div');
+    slot.className = 'inline-confirm-slot';
+    card.appendChild(slot);
+  }
+  const panel = document.createElement('div');
+  panel.className = 'inline-confirm';
+  const text = document.createElement('p');
+  text.textContent = message;
+  panel.appendChild(text);
+  const row = document.createElement('div');
+  row.className = 'row';
+  panel.appendChild(row);
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'sm sec';
+  cancel.textContent = 'Cancel';
+  cancel.dataset.confirm = 'cancel';
+  cancel.addEventListener('click', () => { if (panel.dataset.busy !== '1') slot.innerHTML = ''; });
+  row.appendChild(cancel);
+  choices.forEach(choice => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sm ' + (choice.style || 'sec');
+    b.dataset.confirm = choice.id;
+    b.textContent = choice.label;
+    b.addEventListener('click', async () => {
+      if (panel.dataset.busy === '1') return;
+      panel.dataset.busy = '1';
+      panel.querySelectorAll('button').forEach(x => { x.disabled = true; });
+      try {
+        await choice.run();
+      } finally {
+        panel.dataset.busy = '';
+        panel.querySelectorAll('button').forEach(x => { x.disabled = false; });
+      }
+    });
+    row.appendChild(b);
+  });
+  slot.innerHTML = '';
+  slot.appendChild(panel);
+}
+
+async function refreshAfterFileChange() {
+  await Promise.all([loadRepos(), refreshReleaseDisk(), loadStatus()]);
+  await loadInstalled();
+}
+
+async function removeElfFiles(files) {
+  if (payloadActionBusy) { toast('Wait for the current download or removal to finish', 'err'); return; }
+  payloadActionBusy = true;
+  let removed = 0;
+  let warning = '';
+  try {
+    for (const file of files) {
+      const res = await api('/api/installed?name=' + encodeURIComponent(file), { method: 'DELETE' });
+      removed++;
+      if (res.warning) warning = res.warning;
+    }
+    toast(warning || ('Removed ' + removed + ' ELF file' + (removed === 1 ? '' : 's') + '. You can download it again from Explore.'), warning ? 'err' : 'ok');
+  } catch (e) {
+    toast((removed ? 'Removed ' + removed + ' file(s). ' : '') + e.message, 'err');
+  } finally {
+    payloadActionBusy = false;
+    await refreshAfterFileChange();
+  }
+}
+
+function askRemoveElf(value, btn) {
+  let files = [value];
+  if (btn && btn.closest('#reposList')) {
+    try { files = JSON.parse(value); } catch (e) { files = [value]; }
+  }
+  showCardConfirmation(cardOf(btn),
+    'Delete ' + (files.length === 1 ? 'this ELF file' : 'these ELF files') + ' from the PS5: ' + files.join(', ') + '?',
+    [{ id: 'remove-elf', label: 'Delete ELF', style: 'red', run: () => removeElfFiles(files) }]);
+}
+
+async function removeRepo(fullName, btn, deleteElf = false) {
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/api/repos?repo=' + encodeURIComponent(fullName) + (deleteElf ? '&delete_elf=1' : ''), { method: 'DELETE' });
+    markRepoSaved(fullName, false);
+    toast('Removed ' + fullName + (deleteElf ? ' and ' + (res.deleted_elves || 0) + ' ELF file(s)' : '. ELF files were kept.'));
+    await refreshAfterFileChange();
+  } catch (e) {
+    toast(e.message, 'err');
+    await refreshAfterFileChange();
+    if (btn) btn.disabled = false;
+  }
+}
+
+function askRemoveRepo(fullName, btn) {
+  const card = cardOf(btn);
+  const hasElf = card && card.querySelector('[data-action="ask-remove-elf"]');
+  const choices = [];
+  if (hasElf) {
+    choices.push({ id: 'remove-repo-only', label: 'Remove Repo Only', style: '', run: () => removeRepo(fullName, null, false) });
+    choices.push({ id: 'remove-repo-elf', label: 'Remove Repo & ELF', style: 'red', run: () => removeRepo(fullName, null, true) });
+  } else {
+    choices.push({ id: 'confirm-remove-repo', label: 'Confirm Remove', style: 'red', run: () => removeRepo(fullName, null, false) });
+  }
+  const message = 'Remove ' + fullName + ' from My Repos?' +
+    (hasElf ? ' Choose whether to keep or delete its ELF file(s).' : ' No ELF file is installed for this repo.');
+  if (!card) { toast('Could not show the confirmation. Nothing was removed.', 'err'); return; }
+  showCardConfirmation(card, message, choices);
+}
+
+let clearingRepos = false;
+async function clearRepos(deleteElf = false) {
+  const panel = document.getElementById('clearReposConfirm');
+  const buttons = [
+    document.getElementById('confirmClearReposBtn'),
+    document.getElementById('confirmClearReposElfBtn')
+  ];
+  if (panel.style.display === 'none' || clearingRepos) return;
+  clearingRepos = true;
+  buttons.forEach(b => { b.disabled = true; });
+  try {
+    const res = await api('/api/repos?all=1' + (deleteElf ? '&delete_elf=1' : ''), { method: 'DELETE' });
+    savedReposRevision++;
+    savedRepos = [];
+    updateSaveRepoButton();
+    panel.style.display = 'none';
+    toast(deleteElf ? 'Repository list cleared and ' + (res.deleted_elves || 0) + ' ELF file(s) deleted.' :
+                      'Repository list cleared. Installed payloads were kept.', 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    clearingRepos = false;
+    buttons.forEach(b => { b.disabled = false; });
+    await refreshAfterFileChange();
+  }
+}
+
+async function copyLegacy() {
+  if (!confirm('Copy ELF payloads from /data/etaHEN/payloads into Payload Manager? Original files and payloads already in Payload Manager will be kept.')) return;
+  try {
+    const res = await postJson('/api/copy-legacy', {});
+    toast('Copied ' + res.copied + ' • Already present ' + res.skipped + (res.failed ? ' • Failed ' + res.failed : ''), res.failed ? 'err' : 'ok');
+    refreshReleaseDisk();
+    loadStatus();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+function renderUpdateAllSummary(res) {
+  const box = document.getElementById('updateAllSummary');
+  const groups = [
+    ['updated', 'Updated', 'ok'],
+    ['up_to_date', 'Already up to date', 'ok'],
+    ['skipped', 'Skipped', 'warn'],
+    ['failed', 'Failed', 'warn']
+  ];
+  let html = '<div class="opt-box"><div class="row-between"><h2>Update All Results</h2>' +
+    '<button class="sm sec" data-action="dismiss-update-all">Dismiss</button></div>' +
+    '<div class="meta">' + (res.updated || 0) + ' updated • ' + (res.up_to_date || 0) +
+    ' up to date • ' + (res.skipped || 0) + ' skipped • ' + (res.failed || 0) + ' failed</div>';
+  if (res.warning) html += '<div class="meta">' + esc(res.warning) + '</div>';
+  if (!res.results || !res.results.length) html += '<div class="meta">No saved repositories to update.</div>';
+
+  groups.forEach(([status, title, cls]) => {
+    let entries = '';
+    (res.results || []).forEach(r => {
+      const items = (r.files || []).filter(f => f.status === status);
+      if (!items.length) return;
+      entries += '<div class="list-item"><div class="row-between"><div class="asset-name">' + esc(r.repo) +
+        '</div><span class="pill ' + cls + '">' + esc(title) + '</span></div>';
+      items.forEach(f => {
+        if (status === 'updated') {
+          entries += '<div class="meta">' + esc(f.old_version) + ' → ' + esc(f.new_version) + '</div>' +
+            '<div class="meta"><code>' + esc(f.old_file) + '</code> → <code>' + esc(f.new_file) + '</code></div>';
+        } else if (f.old_file) {
+          entries += '<div class="meta"><code>' + esc(f.old_file) + '</code>' +
+            (f.old_version ? ' (' + esc(f.old_version) + ')' : '') + '</div>';
+        }
+        if (f.reason) entries += '<div class="meta">' + esc(f.reason) + '</div>';
+      });
+      if (status === 'skipped' || status === 'failed') {
+        entries += '<div class="row" style="margin-top:8px"><button class="sm sec" data-action="inspect" data-value="' +
+          esc(r.repo) + '">View Release</button></div>';
+      }
+      entries += '</div>';
+    });
+    if (entries) html += '<h3>' + esc(title) + '</h3>' + entries;
+  });
+  box.innerHTML = html + '</div>';
+  box.style.display = 'block';
+}
+
+async function updateAll() {
+  if (payloadActionBusy) { toast('Wait for the current download or removal to finish', 'err'); return; }
+  payloadActionBusy = true;
+  const buttons = Array.from(document.querySelectorAll('.update-all-btn'));
+  buttons.forEach(b => {
+    b.disabled = true;
+    b.innerHTML = '<span class="spinner"></span> Updating payloads...';
+  });
+  const check = document.getElementById('checkUpdBtn');
+  if (check) check.disabled = true;
+  switchTab('repos');
+  const box = document.getElementById('updateAllSummary');
+  box.style.display = 'block';
+  box.innerHTML = '<div class="opt-box"><span class="spinner"></span> Updating payloads...</div>';
+  try {
+    const res = await postJson('/api/update-all', {});
+    renderUpdateAllSummary(res);
+    toast('Updated ' + res.updated + ' payload(s)' + (res.failed ? ' • ' + res.failed + ' failed' : ''),
+          res.failed ? 'err' : 'ok');
+  } catch (e) {
+    box.innerHTML = '<div class="opt-box">Update All could not finish: ' + esc(e.message) + '</div>';
+    toast(e.message, 'err');
+  } finally {
+    payloadActionBusy = false;
+    buttons.forEach(b => { b.disabled = false; b.textContent = 'Update All'; });
+    if (check) check.disabled = false;
+    await refreshAfterFileChange();
+  }
+}
+
+
+async function checkUpdates(force) {
+  const btn = document.getElementById('checkUpdBtn');
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Checking...'; }
+  try {
+    const res = await api('/api/check-updates', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force: !!force })
+    });
+    if (force) {
+      if (res.errors > 0 && res.updates_available === 0) {
+        toast('Update check failed for ' + res.errors + ' repo(s). See Settings > Activity Log.', 'err');
+      } else {
+        toast(res.updates_available > 0
+          ? res.updates_available + ' update(s) available!'
+          : 'All saved payloads are up to date', res.updates_available > 0 ? '' : 'ok');
+      }
+    }
+    loadStatus();
+    if (document.getElementById('tab-repos').classList.contains('active')) loadRepos();
+  } catch (e) {
+    if (force) toast(e.message, 'err');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Check Updates'; }
+  }
+}
+
+async function loadInstalled() {
+  const box = document.getElementById('installedList');
+  box.innerHTML = '<div class="muted">Loading...</div>';
+  try {
+    const data = await api('/api/installed');
+    document.getElementById('installedDirLabel').textContent = data.payload_dir;
+    const files = data.files || [];
+    if (files.length === 0) {
+      box.innerHTML = '<div class="muted">No .elf payloads found in ' + esc(data.payload_dir) + '</div>';
+      return;
+    }
+    box.innerHTML = files.map(f =>
+      '<div class="list-item">' +
+        '<div class="asset-name">' + esc(f.name) + '</div>' +
+        '<div class="meta">' + fmtBytes(f.size) + ' • ' + fmtDate(f.mtime) +
+          (f.tracked_repo ? ' • ' + esc(f.tracked_repo) + (f.installed_tag ? ' (' + esc(f.installed_tag) + ')' : '') : '') +
+        '</div>' +
+        '<div class="row" style="margin-top:10px">' +
+          '<button class="sm green" data-action="run" data-value="' + esc(f.name) + '">Run Now</button>' +
+          '<button class="sm red" data-action="delete" data-value="' + esc(f.name) + '">Delete</button>' +
+        '</div>' +
+        '<div class="inline-confirm-slot"></div>' +
+      '</div>'
+    ).join('');
+  } catch (e) {
+    box.innerHTML = '<div class="muted">Error: ' + esc(e.message) + '</div>';
+  }
+}
+
+async function runPayload(name) {
+  if (!confirm('Send ' + name + ' to local elfldr (port ' + ((statusCache && statusCache.settings.elfldr_port) || 9021) + ') and run it now?')) return;
+  try {
+    await api('/api/run', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name })
+    });
+    toast('Sent ' + name + ' to elfldr', 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+async function deleteInstalled(name, btn) {
+  const card = cardOf(btn);
+  if (card) {
+    showCardConfirmation(card, 'Delete ' + name + ' from the PS5?', [
+      { id: 'remove-elf', label: 'Delete ELF', style: 'red', run: () => removeElfFiles([name]) }
+    ]);
+    return;
+  }
+  if (!confirm('Delete ' + name + ' from the PS5?')) return;
+  await removeElfFiles([name]);
+}
+
+async function saveSettings() {
+  const payload = {
+    payload_dir: document.getElementById('setPayloadDir').value.trim(),
+    elfldr_port: parseInt(document.getElementById('setElfldrPort').value, 10) || 9021,
+    community_url: document.getElementById('setCommunityUrl').value.trim(),
+    notifications: document.getElementById('setNotif').checked,
+    insecure_tls: document.getElementById('setInsecure').checked
+  };
+  const tok = document.getElementById('setToken').value.trim();
+  if (tok) payload.github_token = tok;
+  try {
+    await api('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    document.getElementById('setToken').value = '';
+    toast('Settings saved', 'ok');
+    loadStatus();
+    refreshReleaseDisk();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+async function loadLogs() {
+  try {
+    const res = await fetch('/api/logs');
+    document.getElementById('logBox').textContent = await res.text();
+  } catch (e) {
+    document.getElementById('logBox').textContent = 'Failed to load logs';
+  }
+}
+
+async function shutdownServer() {
+  if (!confirm('Stop the Slop ELF Updater server on your PS5? You will need to re-send the ELF to start it again.')) return;
+  try {
+    await api('/api/shutdown', { method: 'POST' });
+    toast('Server stopped', 'ok');
+    document.getElementById('hdrSub').textContent = 'Server stopped';
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn || btn.disabled) return;
+  const value = btn.dataset.value || '';
+  switch (btn.dataset.action) {
+    case 'tab': switchTab(value); break;
+    case 'fetch': fetchRelease(); break;
+    case 'preset': usePreset(value); break;
+    case 'save-repo': saveCurrentRepo(); break;
+    case 'check-updates': checkUpdates(true); break;
+    case 'update-all': updateAll(); break;
+    case 'dismiss-update-all': {
+      const summary = document.getElementById('updateAllSummary');
+      summary.style.display = 'none';
+      summary.innerHTML = '';
+      break;
+    }
+    case 'refresh-installed': loadInstalled(); break;
+    case 'set-dir': document.getElementById('setPayloadDir').value = value; break;
+    case 'save-settings': saveSettings(); break;
+    case 'refresh-logs': loadLogs(); break;
+    case 'shutdown': shutdownServer(); break;
+    case 'install': installAsset(Number(value)); break;
+    case 'inspect': inspectSaved(value); break;
+    case 'remove-repo': askRemoveRepo(value, btn); break;
+    case 'refresh-community': loadCommunity(); break;
+    case 'community-view': inspectSaved(value); break;
+    case 'community-add': addCommunityRepo(value, btn); break;
+    case 'ask-remove-elf': askRemoveElf(value, btn); break;
+    case 'ask-clear-repos': document.getElementById('clearReposConfirm').style.display = 'block'; break;
+    case 'cancel-clear-repos': document.getElementById('clearReposConfirm').style.display = 'none'; break;
+    case 'confirm-clear-repos': clearRepos(value === '1'); break;
+    case 'copy-legacy': copyLegacy(); break;
+    case 'run': runPayload(value); break;
+    case 'delete': deleteInstalled(value, btn); break;
+  }
+});
+
+document.getElementById('repoInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') fetchRelease();
+});
+
+window.addEventListener('focus', () => {
+  syncSavedRepos();
+  refreshReleaseDisk();
+  if (document.getElementById('tab-repos').classList.contains('active')) loadRepos();
+});
+
+loadStatus();
+syncSavedRepos();
+</script>
+</body>
+</html>

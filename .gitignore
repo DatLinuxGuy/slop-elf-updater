@@ -1,0 +1,23 @@
+# Build outputs
+*.elf
+slop-elf-updater-host
+ps5-payload-updater-host
+*.o
+*.tmp
+*.tmp-*
+
+# Runtime data from host testing
+data-host/
+payloads-host/
+*.log
+
+# Python / Node
+__pycache__/
+*.pyc
+node_modules/
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store

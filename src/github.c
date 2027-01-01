@@ -1,0 +1,672 @@
+#include "app.h"
+#include "ca_bundle.h"
+#include "json.h"
+
+#include <ctype.h>
+#include <curl/curl.h>
+#include <curl/curlver.h>
+#include <pthread.h>
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static bool is_valid_gh_segment(const char *s, size_t n) {
+    if (n == 0 || n > 100) return false;
+    if (n == 1 && s[0] == '.') return false;
+    if (n == 2 && s[0] == '.' && s[1] == '.') return false;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (!(isalnum(c) || c == '-' || c == '_' || c == '.')) return false;
+    }
+    return true;
+}
+
+bool parse_github_repo(const char *input, char *owner, size_t owner_sz,
+                       char *repo, size_t repo_sz) {
+    if (!input) return false;
+    while (*input && isspace((unsigned char)*input)) input++;
+    if (!*input) return false;
+
+    const char *p = input;
+    if (strncasecmp(p, "https://", 8) == 0) p += 8;
+    else if (strncasecmp(p, "http://", 7) == 0) p += 7;
+
+    if (strncasecmp(p, "www.", 4) == 0) p += 4;
+    if (strncasecmp(p, "github.com/", 11) == 0) {
+        p += 11;
+    } else if (strstr(p, "://") != NULL || strchr(p, '.') != NULL) {
+        /* If there's a host before '/', only allow github.com unless it's owner/repo with a dot in repo name */
+        const char *slash = strchr(p, '/');
+        if (!slash) return false;
+        /* Check if first segment looks like another domain (contains a dot AND is not owner/repo? Wait: GitHub usernames cannot contain dots!) */
+        for (const char *q = p; q < slash; q++) {
+            if (*q == '.') return false;
+        }
+    }
+
+    while (*p == '/') p++;
+    const char *slash = strchr(p, '/');
+    if (!slash) return false;
+    size_t olen = (size_t)(slash - p);
+    if (!is_valid_gh_segment(p, olen) || olen >= owner_sz) return false;
+
+    const char *rstart = slash + 1;
+    while (*rstart == '/') rstart++;
+    const char *rend = rstart;
+    while (*rend && *rend != '/' && *rend != '?' && *rend != '#' && !isspace((unsigned char)*rend)) {
+        rend++;
+    }
+    size_t rlen = (size_t)(rend - rstart);
+    if (rlen > 4 && strncasecmp(rstart + rlen - 4, ".git", 4) == 0) {
+        rlen -= 4;
+    }
+    if (!is_valid_gh_segment(rstart, rlen) || rlen >= repo_sz) return false;
+
+    memcpy(owner, p, olen);
+    owner[olen] = '\0';
+    memcpy(repo, rstart, rlen);
+    repo[rlen] = '\0';
+    return true;
+}
+
+#if LIBCURL_VERSION_NUM < 0x074D00
+#error "libcurl 7.77.0 or newer is required for CURLOPT_CAINFO_BLOB"
+#endif
+
+static pthread_mutex_t g_ca_mu = PTHREAD_MUTEX_INITIALIZER;
+static char g_ca_file[640];
+
+/* CURLOPT_CAINFO_BLOB is an enum value, so never test it with #ifdef. */
+int gh_prepare_ca(const char *data_dir) {
+    pthread_mutex_lock(&g_ca_mu);
+    char path[640];
+    snprintf(path, sizeof(path), "%s/ca-bundle.pem", data_dir);
+    FILE *fp = fopen(path, "wb");
+    int rc = -1;
+    if (fp) {
+        size_t n = fwrite(EMBEDDED_CA_BUNDLE, 1, EMBEDDED_CA_BUNDLE_LEN, fp);
+        int closed = fclose(fp);
+        if (n == EMBEDDED_CA_BUNDLE_LEN && closed == 0) {
+            snprintf(g_ca_file, sizeof(g_ca_file), "%s", path);
+            rc = 0;
+        } else {
+            remove(path);
+        }
+    }
+    pthread_mutex_unlock(&g_ca_mu);
+    if (rc == 0) log_msg("INFO", "TLS: embedded CA bundle ready (%zu bytes); file fallback %s",
+                         EMBEDDED_CA_BUNDLE_LEN, path);
+    else log_msg("WARN", "TLS: embedded CA bundle ready; could not write file fallback %s", path);
+    return rc;
+}
+
+static CURLcode configure_curl_tls(CURL *curl, const app_settings_t *settings) {
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_IPRESOLVE, (long)CURL_IPRESOLVE_V4);
+    curl_easy_setopt(curl, CURLOPT_HTTP_VERSION, (long)CURL_HTTP_VERSION_1_1);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "https,http");
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 30L);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "ps5-payload-updater/" APP_VERSION);
+
+    if (settings && settings->insecure_tls) {
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0L);
+        return CURLE_OK;
+    }
+
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+    struct curl_blob blob;
+    blob.data = (void *)EMBEDDED_CA_BUNDLE;
+    blob.len = EMBEDDED_CA_BUNDLE_LEN;
+    blob.flags = CURL_BLOB_COPY;
+    curl_easy_setopt(curl, CURLOPT_CAPATH, (char *)NULL);
+    CURLcode rc = curl_easy_setopt(curl, CURLOPT_CAINFO_BLOB, &blob);
+    if (rc != CURLE_OK) {
+        char path[640];
+        pthread_mutex_lock(&g_ca_mu);
+        snprintf(path, sizeof(path), "%s", g_ca_file);
+        pthread_mutex_unlock(&g_ca_mu);
+        log_msg("WARN", "TLS: CAINFO_BLOB failed (%s); trying CA file", curl_easy_strerror(rc));
+        if (path[0]) rc = curl_easy_setopt(curl, CURLOPT_CAINFO, path);
+    }
+    /* Fail closed rather than silently using an unrelated or missing certificate store. */
+    return rc;
+}
+
+/* Log only scheme, host and path: release download redirects contain signed query strings. */
+static void log_url(const char *prefix, const char *url) {
+    char clean[512];
+    snprintf(clean, sizeof(clean), "%s", url ? url : "");
+    char *q = strpbrk(clean, "?#");
+    if (q) *q = '\0';
+    log_msg("INFO", "%s %s", prefix, clean);
+}
+
+static size_t write_strbuf_cb(char *ptr, size_t size, size_t nmemb, void *userdata) {
+    size_t total = size * nmemb;
+    strbuf_t *sb = (strbuf_t *)userdata;
+    if (sb->len + total > 4 * 1024 * 1024) return 0; /* 4 MiB safety cap for API/HTML responses */
+    if (!sb_append(sb, ptr, total)) return 0;
+    return total;
+}
+
+static int http_get_text(const app_settings_t *settings, const char *url,
+                         bool is_api, long *out_http_code,
+                         char *out_effective_url, size_t eff_sz,
+                         strbuf_t *out_body, char *err, size_t err_sz);
+
+static int http_get_text_auth(const app_settings_t *settings, const char *url,
+                         bool is_api, bool send_token, long *out_http_code,
+                         char *out_effective_url, size_t eff_sz,
+                         strbuf_t *out_body, char *err, size_t err_sz) {
+    CURL *curl = curl_easy_init();
+    if (!curl) {
+        snprintf(err, err_sz, "curl_easy_init failed");
+        return -1;
+    }
+
+    struct curl_slist *hdrs = NULL;
+    if (is_api) {
+        hdrs = curl_slist_append(hdrs, "Accept: application/vnd.github+json");
+        hdrs = curl_slist_append(hdrs, "X-GitHub-Api-Version: 2022-11-28");
+    } else {
+        hdrs = curl_slist_append(hdrs, "Accept: text/html,application/xhtml+xml");
+    }
+    if ((is_api || send_token) && settings && settings->github_token[0]) {
+        char auth[320];
+            snprintf(auth, sizeof(auth), "Authorization: Bearer %s", settings->github_token);
+        hdrs = curl_slist_append(hdrs, auth);
+    }
+
+    char *detail = (char *)calloc(1, CURL_ERROR_SIZE);
+    CURLcode setup = configure_curl_tls(curl, settings);
+    if (setup != CURLE_OK) {
+        snprintf(err, err_sz, "TLS configuration failed: %s", curl_easy_strerror(setup));
+        log_msg("ERROR", "%s", err);
+        free(detail);
+        curl_slist_free_all(hdrs);
+        curl_easy_cleanup(curl);
+        return -1;
+    }
+    if (detail) curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, detail);
+    log_url("GitHub GET:", url);
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, hdrs);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_strbuf_cb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, out_body);
+
+    CURLcode rc = curl_easy_perform(curl);
+    long code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    log_msg(rc == CURLE_OK ? "INFO" : "WARN", "GitHub GET result: HTTP %ld, curl %d%s%s",
+            code, (int)rc, rc == CURLE_OK ? "" : " - ",
+            rc == CURLE_OK ? "" : ((detail && detail[0]) ? detail : curl_easy_strerror(rc)));
+    if (out_http_code) *out_http_code = code;
+
+    if (out_effective_url && eff_sz > 0) {
+        char *eff = NULL;
+        curl_easy_getinfo(curl, CURLINFO_EFFECTIVE_URL, &eff);
+        snprintf(out_effective_url, eff_sz, "%s", eff ? eff : "");
+    }
+
+    if (rc != CURLE_OK) {
+        snprintf(err, err_sz, "HTTPS request failed: %s",
+                 (detail && detail[0]) ? detail : curl_easy_strerror(rc));
+        curl_easy_cleanup(curl);
+        free(detail);
+        curl_slist_free_all(hdrs);
+        return -1;
+    }
+    curl_easy_cleanup(curl);
+    free(detail);
+    curl_slist_free_all(hdrs);
+    return 0;
+}
+
+static int parse_release_json_obj(const json_val_t *rel, const char *owner, const char *repo,
+                                  gh_release_t *out) {
+    if (!rel || rel->type != JSON_OBJECT) return -1;
+    memset(out, 0, sizeof(*out));
+    snprintf(out->owner, sizeof(out->owner), "%s", owner);
+    snprintf(out->repo, sizeof(out->repo), "%s", repo);
+    snprintf(out->full_name, sizeof(out->full_name), "%s/%s", owner, repo);
+    snprintf(out->tag_name, sizeof(out->tag_name), "%s", json_get_str(rel, "tag_name", ""));
+    snprintf(out->release_name, sizeof(out->release_name), "%s", json_get_str(rel, "name", out->tag_name));
+    snprintf(out->published_at, sizeof(out->published_at), "%s", json_get_str(rel, "published_at", ""));
+    snprintf(out->html_url, sizeof(out->html_url), "%s", json_get_str(rel, "html_url", ""));
+    snprintf(out->body, sizeof(out->body), "%.1400s", json_get_str(rel, "body", ""));
+    out->prerelease = json_get_bool(rel, "prerelease", false);
+
+    const json_val_t *assets = json_obj_get(rel, "assets");
+    if (assets && assets->type == JSON_ARRAY) {
+        out->total_assets = (int)assets->u.arr.len;
+        for (size_t i = 0; i < assets->u.arr.len && out->elf_count < MAX_ASSETS; i++) {
+            const json_val_t *a = assets->u.arr.items[i];
+            if (!a || a->type != JSON_OBJECT) continue;
+            const char *name = json_get_str(a, "name", "");
+            const char *durl = json_get_str(a, "browser_download_url", "");
+            if (!*name || !*durl) continue;
+            if (!str_ends_with_ci(name, ".elf")) continue;
+            gh_asset_t *dst = &out->elves[out->elf_count++];
+            snprintf(dst->name, sizeof(dst->name), "%s", name);
+            snprintf(dst->download_url, sizeof(dst->download_url), "%s", durl);
+            dst->size = json_get_i64(a, "size", 0);
+            snprintf(dst->updated_at, sizeof(dst->updated_at), "%s", json_get_str(a, "updated_at", ""));
+        }
+    }
+    return 0;
+}
+
+/* HTML fallback when api.github.com is rate-limited (403/429 without token) */
+static int gh_fetch_release_html_fallback(const app_settings_t *settings,
+                                          const char *owner, const char *repo,
+                                          gh_release_t *out, char *err, size_t err_sz) {
+    char url[512];
+    snprintf(url, sizeof(url), "https://github.com/%s/%s/releases/latest", owner, repo);
+
+    strbuf_t body;
+    sb_init(&body);
+    long code = 0;
+    char eff[512] = {0};
+    if (http_get_text(settings, url, false, &code, eff, sizeof(eff), &body, err, err_sz) != 0) {
+        sb_free(&body);
+        return -1;
+    }
+
+    char tag[128] = {0};
+    const char *tag_marker = strstr(eff, "/releases/tag/");
+    if (code == 200 && tag_marker) {
+        tag_marker += strlen("/releases/tag/");
+        size_t i = 0;
+        while (tag_marker[i] && tag_marker[i] != '?' && tag_marker[i] != '#' && i + 1 < sizeof(tag)) {
+            tag[i] = tag_marker[i];
+            i++;
+        }
+        tag[i] = '\0';
+    } else if (code == 200 && body.data) {
+        /* Fallback: scan /releases page HTML for first /releases/tag/ link */
+        char needle[320];
+        snprintf(needle, sizeof(needle), "/%s/%s/releases/tag/", owner, repo);
+        const char *hit = strstr(body.data, needle);
+        if (hit) {
+            hit += strlen(needle);
+            size_t i = 0;
+            while (hit[i] && hit[i] != '"' && hit[i] != '?' && hit[i] != '<' && i + 1 < sizeof(tag)) {
+                tag[i] = hit[i];
+                i++;
+            }
+            tag[i] = '\0';
+        }
+    }
+    sb_free(&body);
+
+    if (!tag[0]) {
+        snprintf(err, err_sz, "GitHub API rate-limited and no release tag found via web fallback (HTTP %ld)", code);
+        return -1;
+    }
+
+    char decoded_tag[128];
+    url_decode(tag, decoded_tag, sizeof(decoded_tag));
+
+    snprintf(url, sizeof(url), "https://github.com/%s/%s/releases/expanded_assets/%s", owner, repo, tag);
+    strbuf_t abody;
+    sb_init(&abody);
+    code = 0;
+    if (http_get_text(settings, url, false, &code, NULL, 0, &abody, err, err_sz) != 0 || code != 200) {
+        if (!*err) snprintf(err, err_sz, "Failed to fetch release assets page (HTTP %ld)", code);
+        sb_free(&abody);
+        return -1;
+    }
+
+    memset(out, 0, sizeof(*out));
+    snprintf(out->owner, sizeof(out->owner), "%s", owner);
+    snprintf(out->repo, sizeof(out->repo), "%s", repo);
+    snprintf(out->full_name, sizeof(out->full_name), "%s/%s", owner, repo);
+    snprintf(out->tag_name, sizeof(out->tag_name), "%s", decoded_tag);
+    snprintf(out->release_name, sizeof(out->release_name), "%s", decoded_tag);
+    snprintf(out->html_url, sizeof(out->html_url), "https://github.com/%s/%s/releases/tag/%s", owner, repo, tag);
+    snprintf(out->body, sizeof(out->body), "Loaded via GitHub web fallback (API rate-limited; add a GitHub token in Settings for full API metadata).");
+    out->from_html_fallback = true;
+
+    char prefix[384];
+    snprintf(prefix, sizeof(prefix), "href=\"/" "%s/%s/releases/download/", owner, repo);
+    const char *p = abody.data ? abody.data : "";
+    while ((p = strstr(p, prefix)) != NULL && out->elf_count < MAX_ASSETS) {
+        p += 6; /* skip href=" */
+        const char *end = strchr(p, '"');
+        if (!end) break;
+        size_t plen = (size_t)(end - p);
+        if (plen > 0 && plen < 900) {
+            char relpath[920];
+            memcpy(relpath, p, plen);
+            relpath[plen] = '\0';
+            out->total_assets++;
+
+            const char *slash = strrchr(relpath, '/');
+            const char *raw_name = slash ? slash + 1 : relpath;
+            char fname[256];
+            url_decode(raw_name, fname, sizeof(fname));
+
+            if (str_ends_with_ci(fname, ".elf")) {
+                /* Avoid duplicates */
+                bool dup = false;
+                for (int k = 0; k < out->elf_count; k++) {
+                    if (strcmp(out->elves[k].name, fname) == 0) { dup = true; break; }
+                }
+                if (!dup) {
+                    gh_asset_t *dst = &out->elves[out->elf_count++];
+                    snprintf(dst->name, sizeof(dst->name), "%s", fname);
+                    snprintf(dst->download_url, sizeof(dst->download_url), "https://github.com%s", relpath);
+                    dst->size = 0;
+                }
+            }
+        }
+        p = end + 1;
+    }
+
+    sb_free(&abody);
+    log_msg("INFO", "Fetched %s/%s (%s) via HTML fallback: %d .elf asset(s)", owner, repo, out->tag_name, out->elf_count);
+    return 0;
+}
+
+int gh_fetch_latest_release(const app_settings_t *settings,
+                            const char *owner, const char *repo,
+                            gh_release_t *out, char *err, size_t err_sz) {
+    err[0] = '\0';
+    char url[512];
+    snprintf(url, sizeof(url), "https://api.github.com/repos/%s/%s/releases/latest", owner, repo);
+#ifndef __PROSPERO__
+    const char *mock = getenv("PAYLOAD_UPDATER_TEST_GITHUB");
+    if (mock && strncmp(mock, "http://127.0.0.1:", 17) == 0) {
+        snprintf(url, sizeof(url), "%.200s/repos/%s/%s/releases/latest", mock, owner, repo);
+    }
+#endif
+
+    strbuf_t body;
+    sb_init(&body);
+    long code = 0;
+    if (http_get_text(settings, url, true, &code, NULL, 0, &body, err, err_sz) != 0) {
+        sb_free(&body);
+        return -1;
+    }
+
+    if (code == 200 && body.data) {
+        json_val_t *root = json_parse(body.data);
+        sb_free(&body);
+        if (!root || parse_release_json_obj(root, owner, repo, out) != 0) {
+            json_free(root);
+            snprintf(err, err_sz, "Failed to parse GitHub release JSON");
+            return -1;
+        }
+        json_free(root);
+        log_msg("INFO", "Fetched %s/%s (%s) via API: %d .elf asset(s)", owner, repo, out->tag_name, out->elf_count);
+        return 0;
+    }
+
+    sb_free(&body);
+
+    /* If 404, try /releases?per_page=1 (repos with only prereleases) */
+    if (code == 404) {
+        snprintf(url, sizeof(url), "https://api.github.com/repos/%s/%s/releases?per_page=3", owner, repo);
+        strbuf_t body2;
+        sb_init(&body2);
+        long code2 = 0;
+        if (http_get_text(settings, url, true, &code2, NULL, 0, &body2, err, err_sz) != 0) {
+            sb_free(&body2);
+            return -1;
+        }
+        if (code2 == 200 && body2.data) {
+            json_val_t *arr = json_parse(body2.data);
+            sb_free(&body2);
+            if (arr && arr->type == JSON_ARRAY && arr->u.arr.len > 0) {
+                const json_val_t *picked = NULL;
+                for (size_t i = 0; i < arr->u.arr.len; i++) {
+                    if (!json_get_bool(arr->u.arr.items[i], "draft", false)) {
+                        picked = arr->u.arr.items[i];
+                        break;
+                    }
+                }
+                if (picked && parse_release_json_obj(picked, owner, repo, out) == 0) {
+                    json_free(arr);
+                    log_msg("INFO", "Fetched %s/%s (%s, prerelease) via API: %d .elf asset(s)",
+                            owner, repo, out->tag_name, out->elf_count);
+                    return 0;
+                }
+            }
+            json_free(arr);
+            snprintf(err, err_sz, "Repository %s/%s has no published releases", owner, repo);
+            return -1;
+        }
+        sb_free(&body2);
+        if (code2 == 403 || code2 == 429) {
+            return gh_fetch_release_html_fallback(settings, owner, repo, out, err, err_sz);
+        }
+        snprintf(err, err_sz, "Repository %s/%s not found or has no releases (HTTP %ld)", owner, repo, code2);
+        return -1;
+    }
+
+    if (code == 403 || code == 429) {
+        log_msg("WARN", "GitHub API returned HTTP %ld for %s/%s, falling back to web release page", code, owner, repo);
+        return gh_fetch_release_html_fallback(settings, owner, repo, out, err, err_sz);
+    }
+
+    snprintf(err, err_sz, "GitHub API error (HTTP %ld) for %s/%s", code, owner, repo);
+    return -1;
+}
+
+typedef struct {
+    FILE *fp;
+    app_ctx_t *ctx;
+    int64_t written;
+} dl_sink_t;
+
+static size_t write_file_cb(void *ptr, size_t size, size_t nmemb, void *userdata) {
+    dl_sink_t *sink = (dl_sink_t *)userdata;
+    size_t n = fwrite(ptr, size, nmemb, sink->fp);
+    sink->written += (int64_t)(n * size);
+    if (sink->ctx) {
+        sink->ctx->progress.downloaded = sink->written;
+    }
+    return n;
+}
+
+static int progress_cb(void *clientp, curl_off_t dltotal, curl_off_t dlnow,
+                       curl_off_t ultotal, curl_off_t ulnow) {
+    (void)ultotal; (void)ulnow;
+    app_ctx_t *ctx = (app_ctx_t *)clientp;
+    if (ctx) {
+        ctx->progress.total = (int64_t)dltotal;
+        ctx->progress.downloaded = (int64_t)dlnow;
+    }
+    return 0;
+}
+
+int gh_download_elf(app_ctx_t *ctx, const char *download_url,
+                    const char *payload_dir, const char *target_filename,
+                    int64_t *out_bytes, char *err, size_t err_sz) {
+    err[0] = '\0';
+    if (!download_url || (strncmp(download_url, "https://", 8) != 0 && strncmp(download_url, "http://", 7) != 0)) {
+        snprintf(err, err_sz, "Invalid download URL");
+        return -1;
+    }
+
+    if (mkdir_p(payload_dir) != 0) {
+        snprintf(err, err_sz, "Cannot create payload directory %s: %s", payload_dir, strerror(errno));
+        return -1;
+    }
+
+    char tmp_path[800], final_path[800];
+    snprintf(tmp_path, sizeof(tmp_path), "%s/.%s.tmp", payload_dir, target_filename);
+    snprintf(final_path, sizeof(final_path), "%s/%s", payload_dir, target_filename);
+
+    FILE *fp = fopen(tmp_path, "wb");
+    if (!fp) {
+        snprintf(err, err_sz, "Cannot open %s for writing: %s", tmp_path, strerror(errno));
+        return -1;
+    }
+
+    if (ctx) {
+        ctx->progress.active = true;
+        snprintf(ctx->progress.filename, sizeof(ctx->progress.filename), "%s", target_filename);
+        ctx->progress.downloaded = 0;
+        ctx->progress.total = 0;
+        snprintf(ctx->progress.status, sizeof(ctx->progress.status), "Downloading...");
+    }
+
+    CURL *curl = curl_easy_init();
+    if (!curl) {
+        fclose(fp);
+        remove(tmp_path);
+        if (ctx) ctx->progress.active = false;
+        snprintf(err, err_sz, "curl_easy_init failed");
+        return -1;
+    }
+
+    dl_sink_t sink = { fp, ctx, 0 };
+    app_settings_t settings;
+    memset(&settings, 0, sizeof(settings));
+    if (ctx) {
+        state_lock();
+        settings = ctx->settings;
+        state_unlock();
+    }
+    CURLcode setup = configure_curl_tls(curl, ctx ? &settings : NULL);
+    if (setup != CURLE_OK) {
+        snprintf(err, err_sz, "TLS configuration failed: %s", curl_easy_strerror(setup));
+        log_msg("ERROR", "%s", err);
+        curl_easy_cleanup(curl);
+        fclose(fp);
+        remove(tmp_path);
+        if (ctx) ctx->progress.active = false;
+        return -1;
+    }
+    char *detail = (char *)calloc(1, CURL_ERROR_SIZE);
+    if (detail) curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, detail);
+    log_url("GitHub download:", download_url);
+    curl_easy_setopt(curl, CURLOPT_URL, download_url);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 180L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_file_cb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, progress_cb);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, ctx);
+
+    CURLcode rc = curl_easy_perform(curl);
+    long code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    char curl_detail[CURL_ERROR_SIZE];
+    snprintf(curl_detail, sizeof(curl_detail), "%s",
+             rc == CURLE_OK ? "" : ((detail && detail[0]) ? detail : curl_easy_strerror(rc)));
+    curl_easy_cleanup(curl);
+    free(detail);
+    int flush_rc = fflush(fp);
+    int close_rc = fclose(fp);
+    log_msg(rc == CURLE_OK && code == 200 ? "INFO" : "WARN",
+            "GitHub download result: HTTP %ld, curl %d, %lld bytes%s%s",
+            code, (int)rc, (long long)sink.written, rc == CURLE_OK ? "" : " - ", curl_detail);
+    if (rc == CURLE_OK && code == 200 && (flush_rc != 0 || close_rc != 0)) {
+        remove(tmp_path);
+        if (ctx) ctx->progress.active = false;
+        snprintf(err, err_sz, "Failed to save downloaded file to disk");
+        return -1;
+    }
+
+    if (rc != CURLE_OK || code != 200) {
+        remove(tmp_path);
+        if (ctx) {
+            ctx->progress.active = false;
+            snprintf(ctx->progress.status, sizeof(ctx->progress.status), "Failed");
+        }
+        if (rc != CURLE_OK) {
+            snprintf(err, err_sz, "Download failed: %s", curl_detail);
+        } else {
+            snprintf(err, err_sz, "Download returned HTTP %ld", code);
+        }
+        return -1;
+    }
+
+    /* Validate ELF magic header (ELF) and minimum size */
+    struct stat st;
+    if (stat(tmp_path, &st) != 0 || st.st_size < 64) {
+        remove(tmp_path);
+        if (ctx) ctx->progress.active = false;
+        snprintf(err, err_sz, "Downloaded file is empty or too small to be an ELF");
+        return -1;
+    }
+
+    unsigned char magic[4] = {0};
+    FILE *chk = fopen(tmp_path, "rb");
+    size_t mr = chk ? fread(magic, 1, 4, chk) : 0;
+    if (chk) fclose(chk);
+    if (mr != 4 || magic[0] != 0x7f || magic[1] != 'E' || magic[2] != 'L' || magic[3] != 'F') {
+        remove(tmp_path);
+        if (ctx) ctx->progress.active = false;
+        snprintf(err, err_sz, "Downloaded file is not a valid ELF binary (bad magic bytes)");
+        return -1;
+    }
+
+    if (rename(tmp_path, final_path) != 0) {
+        snprintf(err, err_sz, "Failed to move %s to %s: %s", tmp_path, final_path, strerror(errno));
+        remove(tmp_path);
+        if (ctx) ctx->progress.active = false;
+        return -1;
+    }
+
+    if (out_bytes) *out_bytes = (int64_t)st.st_size;
+    if (ctx) {
+        ctx->progress.active = false;
+        ctx->progress.downloaded = (int64_t)st.st_size;
+        ctx->progress.total = (int64_t)st.st_size;
+        snprintf(ctx->progress.status, sizeof(ctx->progress.status), "Installed %s", target_filename);
+    }
+    log_msg("INFO", "Installed ELF %s (%lld bytes)", final_path, (long long)st.st_size);
+    return 0;
+}
+
+/* Fetch an arbitrary http(s) text resource (used for the Community list). */
+int gh_fetch_text(const app_settings_t *settings, const char *url, long *out_http_code,
+                  char **out_body, char *err, size_t err_sz) {
+    strbuf_t body;
+    sb_init(&body);
+    long code = 0;
+    /* Send the saved token only to GitHub hosts, so a custom Community URL never receives it. */
+    bool github_host = false;
+    const char *scheme = strstr(url, "://");
+    if (scheme) {
+        const char *host = scheme + 3;
+        size_t n = strcspn(host, "/:");
+        const char *hosts[] = {"raw.githubusercontent.com", "github.com", "api.github.com"};
+        for (size_t i = 0; i < sizeof(hosts) / sizeof(hosts[0]); i++)
+            if (strlen(hosts[i]) == n && strncasecmp(host, hosts[i], n) == 0) github_host = true;
+    }
+    int rc = http_get_text_auth(settings, url, false, github_host, &code, NULL, 0, &body, err, err_sz);
+    if (out_http_code) *out_http_code = code;
+    *out_body = NULL;
+    if (rc == 0) {
+        *out_body = strdup(body.data ? body.data : "");
+        if (!*out_body) {
+            snprintf(err, err_sz, "Out of memory");
+            rc = -1;
+        }
+    }
+    sb_free(&body);
+    return rc;
+}
+
+static int http_get_text(const app_settings_t *settings, const char *url,
+                         bool is_api, long *out_http_code,
+                         char *out_effective_url, size_t eff_sz,
+                         strbuf_t *out_body, char *err, size_t err_sz) {
+    return http_get_text_auth(settings, url, is_api, false, out_http_code,
+                              out_effective_url, eff_sz, out_body, err, err_sz);
+}
