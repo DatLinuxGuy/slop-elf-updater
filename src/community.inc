@@ -93,7 +93,7 @@ static void handle_api_community(int fd, app_ctx_t *ctx) {
     sb_init(&entries);
     int count = 0;
 
-    if (gh_fetch_text(&settings, url, &code, &body, err, sizeof(err)) == 0 && code == 200 && body) {
+    if (gh_fetch_text_fresh(&settings, url, &code, &body, err, sizeof(err)) == 0 && code == 200 && body) {
         if (append_community_entries(&entries, body, ctx, &count) >= 0) remote_ok = true;
         else snprintf(warning, sizeof(warning), "The Community list at the configured URL is not valid JSON. Showing the built-in list.");
     } else if (code == 404) {

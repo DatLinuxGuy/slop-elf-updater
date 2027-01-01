@@ -9,7 +9,7 @@ TARGET_PS5  := slop-elf-updater.elf
 TARGET_HOST := slop-elf-updater-host
 
 SRCS := src/main.c src/util.c src/json.c src/github.c src/disk.c src/state.c src/server.c
-HDRS := src/app.h src/community.inc src/community_json.h src/update_all.inc src/disk.h src/json.h src/ca_bundle.h src/web_ui.h
+HDRS := src/app.h src/selfupdate.inc src/community.inc src/community_json.h src/update_all.inc src/disk.h src/json.h src/ca_bundle.h src/web_ui.h
 
 COMMON_CFLAGS := -std=gnu11 -O2 -Wall -Wextra -Isrc
 
@@ -81,6 +81,7 @@ test: test-js
 	python3 tests/test_v104.py ./$(TARGET_HOST)
 	python3 tests/test_v105.py ./$(TARGET_HOST)
 	python3 tests/test_v106.py ./$(TARGET_HOST)
+	python3 tests/test_v107.py ./$(TARGET_HOST)
 	node tests/test_ui.js
 	python3 tests/run_sanitize.py
 	python3 tests/run_tests.py ./$(TARGET_HOST)

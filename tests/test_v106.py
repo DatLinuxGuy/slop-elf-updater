@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1.0.6: Community endpoint, settings, and Payload Manager third-party manifest."""
+"""v1.0.7: Community endpoint, settings, and Payload Manager third-party manifest."""
 import hashlib
 import http.server
 import json
@@ -167,7 +167,7 @@ def main():
     env = Env("/community.json").start()
     try:
         st = env.e.call("GET", "/api/status")
-        assert st["version"] == "1.0.6", st["version"]
+        assert st["version"] == "1.0.7", st["version"]
         assert st["settings"]["community_default_url"].endswith("/slop-elf-updater/main/community.json")
         c = env.e.call("GET", "/api/community")
         assert c["ok"] and c["source"] == "remote" and not c["warning"], c
@@ -206,7 +206,7 @@ def main():
     try:
         c = env.e.call("GET", "/api/community")
         assert c["source"] == "bundled" and "not published" in c["warning"], c
-        assert [r["repo"] for r in c["repos"]] == ["Swordpdf/ps5-fgng"], c
+        assert [r["repo"] for r in c["repos"]][0] == "Swordpdf/ps5-fgng" and len(c["repos"]) == 14, c
         passed("Unpublished Community list falls back gracefully to the built-in FG NG entry")
     finally:
         env.close()
@@ -224,7 +224,7 @@ def main():
         env.close()
 
     check_manifest()
-    print("\nALL v1.0.6 TESTS PASSED")
+    print("\nALL v1.0.7 TESTS PASSED")
 
 
 if __name__ == "__main__":

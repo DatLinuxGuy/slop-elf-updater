@@ -170,6 +170,17 @@
   .asset-actions .inline-confirm-slot:empty { display: none; }
   #updateBanner { flex-wrap: wrap; }
   #updateAllSummary { overflow-wrap: anywhere; }
+  .project-links { display:flex; gap:10px; align-items:center; padding: 0 16px 8px; font-size: 13px; }
+  .project-links a { color: #93c5fd; }
+  .self-pill { border: 0; cursor: pointer; }
+  .readme-body { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+  .readme-body h1, .readme-body h2, .readme-body h3, .readme-body h4 { margin: 12px 0 6px; }
+  .readme-body pre { background: rgba(0,0,0,0.28); padding: 10px; border-radius: 8px; overflow-x: auto; white-space: pre; }
+  .readme-body code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .readme-body a { color: #93c5fd; }
+  .readme-body ul, .readme-body ol { padding-left: 20px; margin: 6px 0; }
+  footer.site { text-align:center; padding: 8px 16px 90px; font-size: 13px; }
+  footer.site a { color: #93c5fd; }
   #updateAllSummary h3 { margin: 12px 0 4px; font-size: 14px; }
 </style>
 </head>
@@ -180,8 +191,12 @@
     <h1>Slop ELF Updater</h1>
     <small id="hdrSub">Connecting...</small>
   </div>
-  <span id="hdrBadge" class="pill">v1.0.6</span>
+  <span id="hdrBadge" class="pill">v1.0.7</span>
 </header>
+<div class="project-links">
+  <a id="projectLink" href="https://github.com/DatLinuxGuy/slop-elf-updater" target="_blank" rel="noopener">GitHub project</a>
+  <button type="button" id="selfUpdatePill" class="pill warn self-pill" data-action="goto-self-update" style="display:none">Update available</button>
+</div>
 
 <main>
   <div id="updateBanner" class="banner">
@@ -236,6 +251,9 @@
       </div>
 
       <div id="assetsList"></div>
+      <div class="row" style="margin-top:10px">
+        <a id="releaseGithubLink" class="sm sec" href="https://github.com/" target="_blank" rel="noopener">GitHub</a>
+      </div>
     </div>
   </section>
 
@@ -297,6 +315,20 @@
 
   <!-- TAB 4: SETTINGS & LOGS -->
   <section id="tab-settings" class="tab-panel">
+    <div class="card" id="selfUpdateCard">
+      <div class="row-between">
+        <h2>Self-Update</h2>
+        <a href="https://github.com/DatLinuxGuy/slop-elf-updater" target="_blank" rel="noopener">GitHub</a>
+      </div>
+      <div id="selfUpdateStatus" class="muted" style="margin-top:6px">Check GitHub for a newer Slop ELF Updater release.</div>
+      <div class="row" style="margin-top:10px">
+        <button class="sm" data-action="self-update-check">Check for Updates</button>
+        <button class="sm green" id="selfUpdateRestartBtn" data-action="self-update-apply" data-value="restart" style="display:none">Download &amp; Restart into New Version</button>
+        <button class="sm" id="selfUpdateDownloadBtn" data-action="self-update-apply" data-value="download" style="display:none">Download Only</button>
+      </div>
+      <div id="selfUpdateCountdown" class="meta" style="display:none;margin-top:8px"></div>
+    </div>
+
     <div class="card">
       <h2>Settings</h2>
       <div style="margin-top:10px">
@@ -361,6 +393,18 @@
     </div>
   </section>
 </main>
+
+<div id="readmeCard" class="card" style="display:none;margin:0 14px 14px">
+  <div class="row-between">
+    <h2>README</h2>
+    <a id="readmeGithubLink" href="https://github.com/" target="_blank" rel="noopener">GitHub</a>
+  </div>
+  <div id="readmeBody" class="readme-body"><div class="muted">Loading README...</div></div>
+</div>
+
+<footer class="site">
+  <a href="https://github.com/DatLinuxGuy/slop-elf-updater" target="_blank" rel="noopener">Slop ELF Updater on GitHub</a>
+</footer>
 
 <nav class="bottom">
   <button id="nav-explore" class="active" data-action="tab" data-value="explore">
@@ -534,8 +578,11 @@ function switchTab(name) {
   if (name === 'repos') loadRepos();
   if (name === 'installed') loadInstalled();
   if (name === 'community') loadCommunity();
-  if (name === 'settings') { loadStatus(); loadLogs(); }
+  if (name === 'settings') { loadStatus(); loadLogs(); checkSelfUpdate(false); }
   if (name === 'explore') { syncSavedRepos(); refreshReleaseDisk(); }
+  const rc = document.getElementById('readmeCard');
+  if (rc && name !== 'explore') rc.style.display = 'none';
+  else if (rc && name === 'explore' && currentRelease) rc.style.display = 'block';
 }
 
 async function api(path, opts) {
@@ -628,6 +675,9 @@ function renderRelease(rel) {
   card.style.display = 'block';
   updateSaveRepoButton();
   document.getElementById('relTitle').textContent = rel.full_name + '  (' + rel.tag_name + ')';
+  const gh = document.getElementById('releaseGithubLink');
+  if (gh) gh.href = 'https://github.com/' + rel.full_name;
+  loadReadme(rel.full_name);
   let meta = [];
   if (rel.release_name && rel.release_name !== rel.tag_name) meta.push(rel.release_name);
   if (rel.published_at) meta.push('Released ' + fmtDate(rel.published_at));
@@ -704,7 +754,7 @@ async function installAsset(idx) {
 
 
 let communityLoading = false;
-async function loadCommunity() {
+async function loadCommunity(refresh) {
   const box = document.getElementById('communityList');
   const notice = document.getElementById('communityNotice');
   if (communityLoading) return;
@@ -712,7 +762,7 @@ async function loadCommunity() {
   if (!box.children.length || box.textContent.trim() === 'Loading...') box.innerHTML = '<div class="muted">Loading community list...</div>';
   try {
     await syncSavedRepos();
-    const res = await api('/api/community');
+    const res = await api('/api/community' + (refresh ? '?refresh=1' : ''));
     const repos = res.repos || [];
     if (res.warning) {
       notice.style.display = 'block';
@@ -736,6 +786,7 @@ async function loadCommunity() {
         (r.description ? '<div class="meta" style="margin-top:6px">' + esc(r.description) + '</div>' : '') +
         '<div class="row" style="margin-top:10px">' +
           '<button class="sm" data-action="community-view" data-value="' + esc(r.repo) + '">View Release</button>' +
+          githubLinkHtml(r.repo) +
           '<button class="sm ' + (saved ? 'sec' : 'green') + '" data-action="community-add" data-value="' + esc(r.repo) + '"' +
             (saved ? ' disabled' : '') + '>' + (saved ? 'Already in My Repos' : 'Add to My Repos') + '</button>' +
         '</div>' +
@@ -775,6 +826,137 @@ async function addCommunityRepo(repo, btn) {
     savingRepos.delete(key);
     refreshCommunityButtons();
     loadRepos();
+  }
+}
+
+
+function githubLinkHtml(repo) {
+  const name = String(repo || '').replace(/^https?:\/\/github\.com\//i, '').replace(/\/$/, '');
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name)) return '';
+  return '<a class="sm sec" href="https://github.com/' + esc(name) + '" target="_blank" rel="noopener">GitHub</a>';
+}
+
+function renderMarkdown(src) {
+  const fence = '```';
+  const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
+  let html = '';
+  let i = 0;
+  let list = null;
+  const closeList = () => { if (list) { html += '</' + list + '>'; list = null; } };
+  const inline = (text) => {
+    let t = esc(text);
+    t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    return t;
+  };
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.trim().startsWith(fence)) {
+      closeList();
+      const buf = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) { buf.push(lines[i]); i++; }
+      html += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>';
+      i++;
+      continue;
+    }
+    const h = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (h) { closeList(); html += '<h' + h[1].length + '>' + inline(h[2]) + '</h' + h[1].length + '>'; i++; continue; }
+    if (/^\s*[-*+]\s+/.test(line)) {
+      if (list !== 'ul') { closeList(); html += '<ul>'; list = 'ul'; }
+      html += '<li>' + inline(line.replace(/^\s*[-*+]\s+/, '')) + '</li>';
+      i++; continue;
+    }
+    if (/^\s*\d+\.\s+/.test(line)) {
+      if (list !== 'ol') { closeList(); html += '<ol>'; list = 'ol'; }
+      html += '<li>' + inline(line.replace(/^\s*\d+\.\s+/, '')) + '</li>';
+      i++; continue;
+    }
+    if (/^\s*>\s?/.test(line)) { closeList(); html += '<blockquote>' + inline(line.replace(/^\s*>\s?/, '')) + '</blockquote>'; i++; continue; }
+    if (!line.trim()) { closeList(); i++; continue; }
+    closeList();
+    html += '<p>' + inline(line) + '</p>';
+    i++;
+  }
+  closeList();
+  return html || '<div class="muted">This README is empty.</div>';
+}
+
+let readmeSequence = 0;
+async function loadReadme(repo) {
+  const card = document.getElementById('readmeCard');
+  const body = document.getElementById('readmeBody');
+  const link = document.getElementById('readmeGithubLink');
+  if (!card || !repo) return;
+  const seq = ++readmeSequence;
+  card.style.display = 'block';
+  body.innerHTML = '<div class="muted">Loading README...</div>';
+  const name = String(repo).replace(/^https?:\/\/github\.com\//i, '');
+  link.href = 'https://github.com/' + name;
+  try {
+    const res = await api('/api/github/readme?url=' + encodeURIComponent(name));
+    if (seq !== readmeSequence) return;
+    if (!res.found) {
+      body.innerHTML = '<div class="muted">' + esc(res.error || 'No README found for this repository.') + '</div>';
+      return;
+    }
+    body.innerHTML = renderMarkdown(res.markdown || '') + (res.truncated ? '<div class="muted">README truncated at 64 KB.</div>' : '');
+  } catch (e) {
+    if (seq !== readmeSequence) return;
+    body.innerHTML = '<div class="muted">Could not load README: ' + esc(e.message) + '</div>';
+  }
+}
+
+async function checkSelfUpdate(showToast) {
+  try {
+    const res = await api('/api/self-update/check');
+    const status = document.getElementById('selfUpdateStatus');
+    const pill = document.getElementById('selfUpdatePill');
+    const restart = document.getElementById('selfUpdateRestartBtn');
+    const download = document.getElementById('selfUpdateDownloadBtn');
+    const latest = res.latest_version || '';
+    if (res.update_available) {
+      status.textContent = 'Version ' + latest + ' is available. You are running v' + (res.current_version || '') + '.';
+      pill.style.display = 'inline-flex';
+      pill.textContent = 'Update ' + latest;
+      restart.style.display = '';
+      download.style.display = '';
+    } else {
+      status.textContent = 'Slop ELF Updater is up to date (v' + (res.current_version || '') + (latest ? ', latest ' + latest : '') + ').';
+      pill.style.display = 'none';
+      restart.style.display = 'none';
+      download.style.display = 'none';
+    }
+    if (showToast) toast(res.update_available ? 'Update available: ' + latest : 'Slop ELF Updater is up to date', 'ok');
+  } catch (e) {
+    const status = document.getElementById('selfUpdateStatus');
+    if (status) status.textContent = 'Could not check for updates: ' + e.message;
+    if (showToast) toast(e.message, 'err');
+  }
+}
+
+async function applySelfUpdate(mode) {
+  const restart = mode === 'restart';
+  const status = document.getElementById('selfUpdateStatus');
+  try {
+    const res = await postJson('/api/self-update/apply', { restart: restart });
+    if (!restart) {
+      if (status) status.textContent = 'Downloaded ' + (res.version || 'the new version') + ' to ' + (res.file || 'the payload folder') + '. Launch it when you are ready.';
+      toast('Downloaded ' + (res.version || 'new version'), 'ok');
+      return;
+    }
+    const box = document.getElementById('selfUpdateCountdown');
+    box.style.display = 'block';
+    let left = 6;
+    box.textContent = 'Restarting into ' + (res.version || 'the new version') + '... reloading in ' + left + 's';
+    const timer = setInterval(() => {
+      left--;
+      if (left <= 0) { clearInterval(timer); location.reload(); return; }
+      box.textContent = 'Restarting into ' + (res.version || 'the new version') + '... reloading in ' + left + 's';
+    }, 1000);
+  } catch (e) {
+    if (status) status.textContent = e.message;
+    toast(e.message, 'err');
   }
 }
 
@@ -838,6 +1020,7 @@ async function loadRepos() {
           (r.latest_tag ? '<div class="meta">Latest release: ' + esc(r.latest_tag) + '</div>' : '')) +
         '<div class="row" style="margin-top:10px">' +
           '<button class="sm ' + (r.has_update ? 'amber' : '') + '" data-action="inspect" data-value="' + esc(r.full_name) + '">' + (r.has_update ? 'Update Now' : 'View Release') + '</button>' +
+          githubLinkHtml(r.full_name) +
           (files.length ? '<button class="sm amber" data-action="ask-remove-elf" data-value="' + esc(JSON.stringify(files)) + '">Remove ELF</button>' : '') +
           '<button class="sm sec" data-action="remove-repo" data-value="' + esc(r.full_name) + '">Remove Repo</button>' +
         '</div>' +
@@ -1237,7 +1420,10 @@ document.addEventListener('click', e => {
     case 'install': installAsset(Number(value)); break;
     case 'inspect': inspectSaved(value); break;
     case 'remove-repo': askRemoveRepo(value, btn); break;
-    case 'refresh-community': loadCommunity(); break;
+    case 'refresh-community': loadCommunity(true); break;
+    case 'self-update-check': checkSelfUpdate(true); break;
+    case 'self-update-apply': applySelfUpdate(value); break;
+    case 'goto-self-update': switchTab('settings'); break;
     case 'community-view': inspectSaved(value); break;
     case 'community-add': addCommunityRepo(value, btn); break;
     case 'ask-remove-elf': askRemoveElf(value, btn); break;
@@ -1261,6 +1447,7 @@ window.addEventListener('focus', () => {
 });
 
 loadStatus();
+checkSelfUpdate(false);
 syncSavedRepos();
 </script>
 </body>

@@ -13,6 +13,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+static _Thread_local bool g_no_cache_headers = false;
+
 static bool is_valid_gh_segment(const char *s, size_t n) {
     if (n == 0 || n > 100) return false;
     if (n == 1 && s[0] == '.') return false;
@@ -174,10 +176,16 @@ static int http_get_text_auth(const app_settings_t *settings, const char *url,
 
     struct curl_slist *hdrs = NULL;
     if (is_api) {
-        hdrs = curl_slist_append(hdrs, "Accept: application/vnd.github+json");
+        bool raw_readme = strstr(url, "/readme") != NULL;
+        hdrs = curl_slist_append(hdrs, raw_readme ? "Accept: application/vnd.github.raw+json"
+                                                  : "Accept: application/vnd.github+json");
         hdrs = curl_slist_append(hdrs, "X-GitHub-Api-Version: 2022-11-28");
     } else {
         hdrs = curl_slist_append(hdrs, "Accept: text/html,application/xhtml+xml");
+    }
+    if (g_no_cache_headers) {
+        hdrs = curl_slist_append(hdrs, "Cache-Control: no-cache");
+        hdrs = curl_slist_append(hdrs, "Pragma: no-cache");
     }
     if ((is_api || send_token) && settings && settings->github_token[0]) {
         char auth[320];
@@ -634,8 +642,20 @@ int gh_download_elf(app_ctx_t *ctx, const char *download_url,
 }
 
 /* Fetch an arbitrary http(s) text resource (used for the Community list). */
+static int gh_fetch_text_mode(const app_settings_t *settings, const char *url, bool fresh, long *out_http_code,
+                             char **out_body, char *err, size_t err_sz);
 int gh_fetch_text(const app_settings_t *settings, const char *url, long *out_http_code,
                   char **out_body, char *err, size_t err_sz) {
+    return gh_fetch_text_mode(settings, url, false, out_http_code, out_body, err, err_sz);
+}
+
+int gh_fetch_text_fresh(const app_settings_t *settings, const char *url, long *out_http_code,
+                        char **out_body, char *err, size_t err_sz) {
+    return gh_fetch_text_mode(settings, url, true, out_http_code, out_body, err, err_sz);
+}
+
+static int gh_fetch_text_mode(const app_settings_t *settings, const char *url, bool fresh, long *out_http_code,
+                             char **out_body, char *err, size_t err_sz) {
     strbuf_t body;
     sb_init(&body);
     long code = 0;
@@ -649,7 +669,15 @@ int gh_fetch_text(const app_settings_t *settings, const char *url, long *out_htt
         for (size_t i = 0; i < sizeof(hosts) / sizeof(hosts[0]); i++)
             if (strlen(hosts[i]) == n && strncasecmp(host, hosts[i], n) == 0) github_host = true;
     }
-    int rc = http_get_text_auth(settings, url, false, github_host, &code, NULL, 0, &body, err, err_sz);
+    char fresh_url[700];
+    snprintf(fresh_url, sizeof(fresh_url), "%s", url);
+    if (fresh) {
+        size_t n = strlen(fresh_url);
+        snprintf(fresh_url + n, sizeof(fresh_url) - n, "%ct=%lld", strchr(url, '?') ? '&' : '?', (long long)time(NULL));
+    }
+    g_no_cache_headers = fresh;
+    int rc = http_get_text_auth(settings, fresh_url, false, github_host, &code, NULL, 0, &body, err, err_sz);
+    g_no_cache_headers = false;
     if (out_http_code) *out_http_code = code;
     *out_body = NULL;
     if (rc == 0) {
@@ -669,4 +697,76 @@ static int http_get_text(const app_settings_t *settings, const char *url,
                          strbuf_t *out_body, char *err, size_t err_sz) {
     return http_get_text_auth(settings, url, is_api, false, out_http_code,
                               out_effective_url, eff_sz, out_body, err, err_sz);
+}
+
+#define README_MAX_BYTES (64 * 1024)
+
+static void mock_github_base(char *out, size_t sz) {
+    (void)sz;
+    out[0] = '\0';
+#ifndef __PROSPERO__
+    const char *mock = getenv("PAYLOAD_UPDATER_TEST_GITHUB");
+    if (mock && strncmp(mock, "http://127.0.0.1:", 17) == 0)
+        snprintf(out, sz, "%s", mock);
+#endif
+}
+
+int gh_fetch_readme(const app_settings_t *settings, const char *owner, const char *repo,
+                    char **out_body, bool *out_truncated, long *out_http_code, char *err, size_t err_sz) {
+    char base[256];
+    mock_github_base(base, sizeof(base));
+    char urls[4][600];
+    bool api[4] = {true, false, false, false};
+    if (base[0]) {
+        snprintf(urls[0], sizeof(urls[0]), "%s/repos/%s/%s/readme", base, owner, repo);
+        snprintf(urls[1], sizeof(urls[1]), "%s/raw/%s/%s/HEAD/README.md", base, owner, repo);
+        snprintf(urls[2], sizeof(urls[2]), "%s/raw/%s/%s/main/README.md", base, owner, repo);
+        snprintf(urls[3], sizeof(urls[3]), "%s/raw/%s/%s/master/README.md", base, owner, repo);
+    } else {
+        snprintf(urls[0], sizeof(urls[0]), "https://api.github.com/repos/%s/%s/readme", owner, repo);
+        snprintf(urls[1], sizeof(urls[1]), "https://raw.githubusercontent.com/%s/%s/HEAD/README.md", owner, repo);
+        snprintf(urls[2], sizeof(urls[2]), "https://raw.githubusercontent.com/%s/%s/main/README.md", owner, repo);
+        snprintf(urls[3], sizeof(urls[3]), "https://raw.githubusercontent.com/%s/%s/master/README.md", owner, repo);
+    }
+
+    *out_body = NULL;
+    if (out_truncated) *out_truncated = false;
+    long last_code = 0;
+    for (int i = 0; i < 4; i++) {
+        strbuf_t body;
+        sb_init(&body);
+        long code = 0;
+        char local_err[256] = {0};
+        /* API request sends the saved token and asks for the raw markdown. */
+        int rc = http_get_text_auth(settings, urls[i], api[i], false, &code, NULL, 0, &body, local_err, sizeof(local_err));
+        if (rc == 0 && code == 200) {
+            size_t len = body.len;
+            if (len > README_MAX_BYTES) {
+                len = README_MAX_BYTES;
+                while (len > 0 && ((unsigned char)body.data[len] & 0xc0) == 0x80) len--;
+                if (out_truncated) *out_truncated = true;
+            }
+            *out_body = (char *)calloc(1, len + 1);
+            if (!*out_body) {
+                sb_free(&body);
+                snprintf(err, err_sz, "Out of memory");
+                return -1;
+            }
+            if (body.data) memcpy(*out_body, body.data, len);
+            sb_free(&body);
+            if (out_http_code) *out_http_code = 200;
+            return 0;
+        }
+        sb_free(&body);
+        if (rc != 0) {
+            snprintf(err, err_sz, "%s", local_err[0] ? local_err : "Could not reach GitHub");
+            if (out_http_code) *out_http_code = code;
+            return -1;
+        }
+        last_code = code;
+        /* 404 continues to the next location. Rate limits also fall back to raw URLs. */
+    }
+    if (out_http_code) *out_http_code = last_code;
+    snprintf(err, err_sz, "No README found for %s/%s (HTTP %ld)", owner, repo, last_code);
+    return 1;
 }

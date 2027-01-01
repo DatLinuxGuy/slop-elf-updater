@@ -1476,6 +1476,7 @@ static void header_value(const char *line, const char *end, char *out, size_t sz
 }
 
 #include "community.inc"
+#include "selfupdate.inc"
 #include "update_all.inc"
 
 static void handle_connection(int fd, app_ctx_t *ctx, int slot) {
@@ -1696,6 +1697,12 @@ static void handle_connection(int fd, app_ctx_t *ctx, int slot) {
             pthread_mutex_lock(&g_files_mu);
             handle_api_copy_legacy(fd, ctx);
             pthread_mutex_unlock(&g_files_mu);
+        } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/self-update/check") == 0) {
+            handle_api_self_update_check(fd, ctx);
+        } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/self-update/apply") == 0) {
+            handle_api_self_update_apply(fd, ctx, body);
+        } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/github/readme") == 0) {
+            handle_api_github_readme(fd, ctx, query);
         } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/community") == 0) {
             handle_api_community(fd, ctx);
         } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/update-all") == 0) {
@@ -1910,6 +1917,10 @@ int server_start(app_ctx_t *ctx) {
 
     close(sfd);
     ctx->listen_fd = -1;
+
+    /* A self-update restart sends the new ELF after this socket is closed.
+     * Keep the process alive until that worker finishes and exits. */
+    while (g_restart_pending) usleep(100000);
 
     /* Let in-flight requests finish before the process cleans up libcurl. */
     for (int i = 0; i < 50; i++) {

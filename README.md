@@ -5,7 +5,7 @@
 Run it on your PS5, open the mobile-friendly web UI from your phone, paste any GitHub repository URL, and install or update its latest `.elf` release straight into PS5 Payload Manager's folder layout. Slop ELF Updater itself is built with `ps5-payload-sdk` and publishes its own `payloads.json` so you can install and update it directly inside Payload Manager as a third-party source.
 
 - Source: https://github.com/DatLinuxGuy/slop-elf-updater
-- Current version: **1.0.6**
+- Current version: **1.0.7**
 
 ---
 
@@ -20,7 +20,10 @@ Run it on your PS5, open the mobile-friendly web UI from your phone, paste any G
 - **Update All.** Checks every saved repository and updates each installed payload to the matching variant. If a repository has several variants and none is installed, or the match is ambiguous, it is skipped with "Skipped (multiple variants — choose manually)" instead of guessing.
 - **Update notifications.** The web UI shows an update banner, and the PS5 shows on-screen notifications.
 - **My Repos.** Save repositories, check for updates, re-download an ELF, or remove an ELF. **Remove Repo always asks for confirmation**, even when no ELF is installed.
-- **Community tab.** A curated list of payload repositories from `community.json`, with **View Release** and **Add to My Repos**.
+- **Community tab.** A curated list of 14 payload repositories from `community.json`, with **View Release**, **GitHub**, and **Add to My Repos**. Refresh bypasses GitHub's short CDN cache, so edits to `community.json` show up immediately.
+- **README viewer.** Opening **View Release** or **View** also loads that repository's README, rendered safely, so you can read what a payload does before downloading it.
+- **Self-Update.** Settings can check DatLinuxGuy/slop-elf-updater for a newer release, download it, or download it and restart into the new version.
+- **GitHub links.** The header, footer, Settings, release view, Community cards and My Repos cards link to the matching GitHub project.
 - **Installed payloads.** List ELF files, delete them, or launch one through local `elfldr` (port 9021).
 - **HTTPS on the PS5.** libcurl and OpenSSL are linked statically with an embedded CA bundle.
 - **Logs and shutdown.** Logs are stored in `/data/payload-updater/log.txt` and can be viewed in Settings. Settings also has a Stop Server button.
@@ -33,7 +36,7 @@ Run it on your PS5, open the mobile-friendly web UI from your phone, paste any G
 2. Watch for the PS5 notification:
 
    ```
-   Slop ELF Updater v1.0.6
+   Slop ELF Updater v1.0.7
    Open http://<PS5-IP>:9095 on your phone
    ```
 
@@ -63,7 +66,9 @@ The **Community** tab shows repositories listed in [`community.json`](community.
 
 `https://raw.githubusercontent.com/DatLinuxGuy/slop-elf-updater/main/community.json`
 
-Each card shows the name, developer, description and category, plus **View Release** and **Add to My Repos**. A repository that is already saved shows a disabled **Already in My Repos** button.
+The list includes FG NG, Breeze, kstuff-ng, kstuff Classic, ps5debug-NG, ftpsrv, websrv, elfldr, klogsrv, AirPSX, shsrv, gdbsrv, RunGames-NG and ytps5-sponsorblock.
+
+Each card shows the name, developer, description and category, plus **View Release**, **GitHub** and **Add to My Repos**. **Refresh** requests the list with a cache-busting timestamp. A repository that is already saved shows a disabled **Already in My Repos** button.
 
 To add a developer repository, edit `community.json` and commit it to `main`:
 
@@ -94,6 +99,18 @@ To add a developer repository, edit `community.json` and commit it to `main`:
 A copy of `community.json` is built into the ELF and is shown if the online list cannot be loaded. **Settings → Community List URL** can point the tab at a different list.
 
 ---
+
+
+## Self-Update
+
+The **Self-Update** card at the top of Settings checks the latest release of [DatLinuxGuy/slop-elf-updater](https://github.com/DatLinuxGuy/slop-elf-updater). If a newer version exists, a small pill appears near the header.
+
+- **Download Only** saves `slop-elf-updater.elf` into the payload folder. In the Payload Manager layout it updates the existing copy when one is present, otherwise it saves `local/slop-elf-updater/slop-elf-updater.elf` with `meta.json`.
+- **Download & Restart into New Version** saves the new ELF, frees the web port, starts the new version, and the page reloads after a few seconds.
+
+## README viewer
+
+When you open a release from Explore, Community or My Repos, the repository README is shown below the `.elf` files. Markdown headings, paragraphs, lists, code blocks and links are rendered as text-safe HTML.
 
 ## PS5 Payload Manager
 

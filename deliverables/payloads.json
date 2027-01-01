@@ -8,10 +8,10 @@
       "url": "https://github.com/DatLinuxGuy/slop-elf-updater/releases/latest/download/slop-elf-updater.elf",
       "source": "https://github.com/DatLinuxGuy/slop-elf-updater",
       "description": "Manage and update PS5 ELF payloads from your phone: browse GitHub releases, install or update payloads in PS5 Payload Manager folders, and keep each variant (such as FG NG LSFG) separate.",
-      "version": "v1.0.6",
+      "version": "v1.0.7",
       "last_update": "2027-01-01",
       "category": "Utilities",
-      "checksum": "73d72cb0c07797bcbc71ec7976e97d98c7648afb97072e7448fa42aae7eace8c",
+      "checksum": "3c8461bb32e90be197cc085d3119c4a44f67fd4595ab40b923fd1fb6b1061176",
       "author": "DatLinuxGuy",
       "details_url": "https://raw.githubusercontent.com/DatLinuxGuy/slop-elf-updater/main/README.md"
     }
