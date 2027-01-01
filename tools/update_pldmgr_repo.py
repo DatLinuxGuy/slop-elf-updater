@@ -88,9 +88,7 @@ def main():
                 "filename": ELF_NAME,
                 "url": base + "/releases/latest/download/" + ELF_NAME,
                 "source": base,
-                "description": "Update PS5 ELF payloads from GitHub repos that don't publish a Payload Manager JSON feed (like FG NG), right from a browser."
-                               "install or update payloads in PS5 Payload Manager folders, and keep each "
-                               "variant (such as FG NG LSFG) separate.",
+                "description": "Update PS5 ELF payloads from GitHub repos that don't publish a Payload Manager JSON feed (like FG NG), right from a browser.",
                 "version": "v" + version,
                 "last_update": args.date,
                 "category": "Utilities",
