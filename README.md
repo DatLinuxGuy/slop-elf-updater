@@ -1,8 +1,8 @@
 # Slop ELF Updater
 
-**Slop ELF Updater** is a PS5 ELF payload that runs a mobile-friendly web UI on a jailbroken PS5. Open it from your phone, paste any GitHub repository URL, and install or update that project's latest `.elf` release directly into your PS5 payload folder.
+**Slop ELF Updater** is built for PS5 payload projects that do not publish a `payloads.json` feed for updates through [PS5 Payload Manager](https://github.com/itsPLK/ps5-payload-manager) — [FG NG](https://github.com/Swordpdf/ps5-fgng) being a perfect example — so you do not have to manually download and upload new `.elf` releases every time a developer pushes an update.
 
-It is built with `ps5-payload-sdk`, stores payloads in PS5 Payload Manager's folder layout by default, and can itself be installed and updated directly from PS5 Payload Manager as a third-party repository.
+Run it on your PS5, open the mobile-friendly web UI from your phone, paste any GitHub repository URL, and install or update its latest `.elf` release straight into PS5 Payload Manager's folder layout. Slop ELF Updater itself is built with `ps5-payload-sdk` and publishes its own `payloads.json` so you can install and update it directly inside Payload Manager as a third-party source.
 
 - Source: https://github.com/DatLinuxGuy/slop-elf-updater
 - Current version: **1.0.6**
