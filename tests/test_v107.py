@@ -142,6 +142,7 @@ def main():
         "X-F1REBALL-X/HearBridge-PS5",
         "re4re43/map",
         "knutwurst/ps5-patchdl",
+        "newHeath/pbz-fg",
         "itsPLK/ps5-webkit-autoloader",
         "Clippy95/VI.QSSR",
         "princ3-ali/VI.QSSR",
@@ -165,7 +166,7 @@ def main():
     import re
     nums = [int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", embedded)]
     assert bytes(nums).startswith(raw), "embedded community.json is stale"
-    t.passed("community.json lists all 35 repositories and matches the embedded copy")
+    t.passed("community.json lists all 36 repositories and matches the embedded copy")
 
     tmp = tempfile.mkdtemp(prefix="ps5_v107_")
     mock = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)

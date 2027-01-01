@@ -206,7 +206,7 @@ def main():
     try:
         c = env.e.call("GET", "/api/community")
         assert c["source"] == "bundled" and "not published" in c["warning"], c
-        assert "Swordpdf/ps5-fgng" in [r["repo"] for r in c["repos"]] and len(c["repos"]) == 35, c
+        assert "Swordpdf/ps5-fgng" in [r["repo"] for r in c["repos"]] and len(c["repos"]) == 36, c
         passed("Unpublished Community list falls back gracefully to the built-in FG NG entry")
     finally:
         env.close()

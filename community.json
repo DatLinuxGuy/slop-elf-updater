@@ -135,6 +135,13 @@
       "category": "Utilities"
     },
     {
+      "repo": "newHeath/pbz-fg",
+      "name": "PBZ-FG",
+      "author": "newHeath",
+      "description": "Frame generation for Phantom Blade Zero (PPSA34579, version 01.304.642) on PS5, PS5 Slim, and PS5 Pro, built on FG NG. Tested on firmware 5.50 and 13.60, with compatibility for 14.40 and 14.42.",
+      "category": "Graphics"
+    },
+    {
       "repo": "EchoStretch/ps5-app-dumper",
       "name": "PS5 App Dumper",
       "author": "EchoStretch",
