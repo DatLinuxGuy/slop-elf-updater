@@ -204,6 +204,8 @@ bool disk_match_asset(const disk_file_t *f, const char *asset, const char *repo)
 bool disk_match_repo(const disk_file_t *f, const tracked_repo_t *r) {
     if (!f || !r) return false;
     if (f->meta_repo[0] && strcasecmp(f->meta_repo, r->full_name) == 0) return true;
+    if (!f->meta_repo[0] && disk_same_qssr_build(r->full_name, f->rel, "VI-QSSR-fgng-b28.elf"))
+        return true;
     if (r->installed_file[0]) {
         if (strcasecmp(f->rel, r->installed_file) == 0 ||
             strcasecmp(disk_base(f->rel), disk_base(r->installed_file)) == 0) return true;
@@ -254,6 +256,40 @@ static json_val_t *read_json_file(const char *path) {
     return v;
 }
 
+/* Recognize the FGNG build names published by princ3-ali/VI.QSSR.
+ * Older builds (fgng27) used a different release-tag scheme, so only the
+ * -b<number> form is converted into a displayable release version. */
+static bool qssr_fgng_build(const char *name) {
+    const char *s = disk_base(name);
+    if (strncasecmp(s, "VI-QSSR-fgng-b", 14) == 0) s += 14;
+    else if (strncasecmp(s, "VI.QSSR-fgng", 12) == 0) {
+        s += 12;
+        if (strncasecmp(s, "-b", 2) == 0) s += 2;
+    } else return false;
+    if (!isdigit((unsigned char)*s)) return false;
+    while (isdigit((unsigned char)*s)) s++;
+    return strcasecmp(s, ".elf") == 0;
+}
+
+bool disk_same_qssr_build(const char *repo, const char *a, const char *b) {
+    return repo && a && b && strcasecmp(repo, "princ3-ali/VI.QSSR") == 0 &&
+           qssr_fgng_build(a) && qssr_fgng_build(b);
+}
+
+void disk_qssr_build(const char *name, char *out, size_t sz) {
+    if (!sz) return;
+    out[0] = '\0';
+    const char *s = disk_base(name);
+    const char *digits = NULL;
+    if (strncasecmp(s, "VI-QSSR-fgng-b", 14) == 0) digits = s + 14;
+    else if (strncasecmp(s, "VI.QSSR-fgng-b", 14) == 0) digits = s + 14;
+    if (!digits || !qssr_fgng_build(name)) return;
+    size_t n = 0;
+    while (isdigit((unsigned char)digits[n])) n++;
+    if (n > 10) return;
+    snprintf(out, sz, "v%.*s.0", (int)n, digits);
+}
+
 static void add_file(disk_list_t *list, const char *dir, const char *rel) {
     char full[1200];
     disk_full(dir, rel, full, sizeof(full));
@@ -273,6 +309,7 @@ static void add_file(disk_list_t *list, const char *dir, const char *rel) {
     f->size = (int64_t)st.st_size;
     f->mtime = st.st_mtime;
     disk_version(rel, f->version, sizeof(f->version));
+    disk_qssr_build(rel, f->build_version, sizeof(f->build_version));
 }
 
 static void scan_files(disk_list_t *list, const char *dir, const char *sub, json_val_t *meta) {
@@ -426,7 +463,9 @@ int disk_prepare_destination(const char *dir, const disk_list_t *list, const cha
         }
         if (!existing && replace) {
             for (size_t i = 0; i < list->count; i++) {
-                if (disk_match_asset(&list->items[i], asset, repo)) {
+                if (disk_match_asset(&list->items[i], asset, repo) ||
+                    (disk_same_qssr_build(repo, list->items[i].rel, asset) &&
+                     (!list->items[i].meta_repo[0] || strcasecmp(repo, list->items[i].meta_repo) == 0))) {
                     existing = &list->items[i];
                     break;
                 }

@@ -197,11 +197,39 @@ static const disk_file_t *best_asset_match(const disk_list_t *list, const char *
     return best;
 }
 
+static bool is_filename_label(const char *value, const disk_file_t *f, const tracked_repo_t *r) {
+    const char *names[2] = { f->rel, r->installed_asset };
+    for (int i = 0; i < 2; i++) {
+        const char *base = disk_base(names[i]);
+        if (!base[0]) continue;
+        if (strcasecmp(value, base) == 0) return true;
+        size_t n = strlen(base);
+        if (n >= 4 && str_ends_with_ci(base, ".elf") &&
+            strlen(value) == n - 4 && strncasecmp(value, base, n - 4) == 0) return true;
+    }
+    return false;
+}
+
 static const char *effective_version(const disk_file_t *f, const tracked_repo_t *r) {
-    if (r && r->installed_file[0] && strcasecmp(r->installed_file, f->rel) == 0 && r->installed_tag[0]) {
-        if (!f->version[0] || disk_compare_versions(f->version, r->installed_tag) == 0)
+    char parsed_f[128];
+    disk_version(f->version, parsed_f, sizeof(parsed_f));
+    bool qssr = r && strcasecmp(r->full_name, "princ3-ali/VI.QSSR") == 0;
+    if (r && r->installed_file[0] &&
+        (strcasecmp(r->installed_file, f->rel) == 0 ||
+         (!strchr(r->installed_file, '/') && strcasecmp(r->installed_file, disk_base(f->rel)) == 0)) &&
+        r->installed_tag[0]) {
+        char parsed_saved[128];
+        disk_version(r->installed_tag, parsed_saved, sizeof(parsed_saved));
+        /* Recover releases whose recorded tag is actually the filename label. */
+        if (qssr && f->build_version[0] && !parsed_saved[0] &&
+            is_filename_label(r->installed_tag, f, r)) {
+            return parsed_f[0] ? f->version : f->build_version;
+        }
+        /* Release tags and asset names can use different versioning schemes. */
+        if (!parsed_f[0] || disk_compare_versions(f->version, r->installed_tag) == 0)
             return r->installed_tag;
     }
+    if (!f->version[0] && qssr && f->build_version[0]) return f->build_version;
     return f->version;
 }
 
@@ -918,7 +946,8 @@ static void handle_api_install(int fd, app_ctx_t *ctx, const char *body) {
     for (int i = 0; i < ctx->repo_count; i++) {
         tracked_repo_t *tr = &ctx->repos[i];
         if (full_name[0] && strcasecmp(tr->full_name, full_name) == 0 && tr->installed_file[0]) {
-            if (!tr->installed_asset[0] || families_equal(tr->installed_asset, asset_name))
+            if (!tr->installed_asset[0] || families_equal(tr->installed_asset, asset_name) ||
+                disk_same_qssr_build(full_name, tr->installed_asset, asset_name))
                 snprintf(previous, sizeof(previous), "%s", tr->installed_file);
             break;
         }
@@ -1003,6 +1032,9 @@ static void handle_api_install(int fd, app_ctx_t *ctx, const char *body) {
                 continue;
             }
             bool match = disk_match_asset(f, asset_name, full_name) ||
+                         (disk_same_qssr_build(full_name, f->rel, asset_name) &&
+                          (!f->meta_repo[0] || strcasecmp(f->meta_repo, full_name) == 0) &&
+                          !(target_in[0] && strcasecmp(target_name, asset_elf) != 0)) ||
                          (previous[0] && strcmp(f->rel, previous) == 0) ||
                          (*target_in && strcasecmp(disk_base(f->rel), target_name) == 0);
             if (!match) continue;

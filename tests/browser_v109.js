@@ -16,7 +16,7 @@ const click=sel=>ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+
 await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
-await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.0'");
+await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.1'");
 
 await click('#nav-community');
 await waitFor("document.querySelectorAll('#communityList .community-item').length===3");
@@ -80,7 +80,7 @@ assert.equal(await ev("localStorage.getItem('seu_theme')"), 'ceramic');
 await click('#themePicker [data-action="set-theme"][data-value="industrial"]');
 assert.equal(await ev("document.documentElement.getAttribute('data-theme')"), 'industrial');
 await send('Page.reload');
-await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.0'");
+await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.1'");
 assert.equal(await ev("document.documentElement.getAttribute('data-theme')"), 'industrial');
 await click('#nav-settings');
 await waitFor("document.querySelector('#themePicker [data-value=\"industrial\"]').classList.contains('active')");
@@ -92,7 +92,7 @@ await click('#saveCustomThemeBtn');
 await waitFor("document.querySelector('#customThemesGrid [data-value=\"cyber-mint\"]')!==null");
 assert.equal(await ev("localStorage.getItem('seu_theme')"), 'cyber-mint');
 await send('Page.reload');
-await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.0'");
+await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.1'");
 await click('#nav-settings');
 await waitFor("!!(document.querySelector('#customThemesGrid [data-value=\"cyber-mint\"]') && document.querySelector('#customThemesGrid [data-value=\"cyber-mint\"]').classList.contains('active'))");
 await click('#customThemesGrid [data-action="delete-theme"][data-value="cyber-mint"]');
@@ -103,6 +103,6 @@ assert.equal(await ev("document.documentElement.getAttribute('data-theme')"), 'c
 
 assert.equal(await ev("document.documentElement.scrollWidth<=window.innerWidth"), true, 'horizontal overflow');
 assert.deepEqual(errors, []);
-console.log('[PASS] Chrome v2.0.0: Community A-Z/search/categories/pagination/versions/favourites, My Repos pinned favourites/lock/whats-new/export, and Explore release picker work on mobile');
+console.log('[PASS] Chrome v2.0.1: Community A-Z/search/categories/pagination/versions/favourites, My Repos pinned favourites/lock/whats-new/export, and Explore release picker work on mobile');
 }
 main().then(()=>{ws.close();chrome.kill();process.exit(0);},e=>{console.error(e);try{ws.close();}catch{}chrome&&chrome.kill();process.exit(1);});

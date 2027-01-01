@@ -41,7 +41,7 @@ def main():
         env = os.environ.copy()
         env["ASAN_OPTIONS"] = "detect_leaks=1:halt_on_error=1"
         env["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1"
-        for test in ["test_v104.py", "test_v105.py", "test_v106.py", "test_v107.py", "test_rar.py"]:
+        for test in ["test_v104.py", "test_v105.py", "test_v106.py", "test_v107.py", "test_v201.py", "test_rar.py"]:
             subprocess.run([sys.executable, os.path.join("tests", test), binary],
                            cwd=ROOT, env=env, check=True)
     print("[PASS] AddressSanitizer and UndefinedBehaviorSanitizer tests")

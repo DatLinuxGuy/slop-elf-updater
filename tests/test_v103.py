@@ -178,7 +178,7 @@ def main():
     try:
         header = open(os.path.join(ROOT, "src", "app.h")).read()
         assert header.count('#define DEFAULT_PAYLOAD_DIR "/data/pldmgr/payloads"') == 2
-        assert '#define APP_VERSION "2.0.0"' in header
+        assert '#define APP_VERSION "2.0.1"' in header
 
         # Actual compiled default, without changing an existing /data directory.
         if os.path.isdir("/data"):
@@ -201,7 +201,7 @@ def main():
 
         e = env().start()
         st = e.call("GET", "/api/status")
-        assert st["version"] == "2.0.0" and st["payload_dir"] == e.pm
+        assert st["version"] == "2.0.1" and st["payload_dir"] == e.pm
         assert e.state()["repos_initialized"] is True
         assert e.state()["payload_dir_custom"] is False
 

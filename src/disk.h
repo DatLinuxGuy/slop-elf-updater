@@ -9,6 +9,7 @@
 typedef struct {
     char rel[DISK_PATH_LEN];
     char version[128];
+    char build_version[128]; /* Version derived from a VI.QSSR build filename. */
     char meta_id[128];
     char meta_name[128];
     char meta_repo[260];
@@ -33,6 +34,8 @@ void disk_full(const char *dir, const char *rel, char *out, size_t sz);
 disk_list_t *disk_scan(const char *dir);
 void disk_free(disk_list_t *list);
 void disk_family(const char *name, char *out, size_t sz);
+bool disk_same_qssr_build(const char *repo, const char *a, const char *b);
+void disk_qssr_build(const char *name, char *out, size_t sz);
 void disk_version(const char *name, char *out, size_t sz);
 int disk_compare_versions(const char *a, const char *b);
 bool disk_match_asset(const disk_file_t *f, const char *asset, const char *repo);

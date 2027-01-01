@@ -121,6 +121,7 @@ test: test-js
 	python3 tests/test_v106.py ./$(TARGET_HOST)
 	python3 tests/test_v107.py ./$(TARGET_HOST)
 	python3 tests/test_v109.py ./$(TARGET_HOST)
+	python3 tests/test_v201.py ./$(TARGET_HOST)
 	python3 tests/test_rar.py ./$(TARGET_HOST)
 	python3 tests/test_themes.py ./$(TARGET_HOST)
 	node tests/test_ui.js

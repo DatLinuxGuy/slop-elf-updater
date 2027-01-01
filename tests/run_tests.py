@@ -70,7 +70,7 @@ def main():
         assert st == 200
         status = json.loads(raw)
         assert status["ok"] is True and status["port"] == port
-        assert status["version"] == "2.0.0", f"Unexpected version: {status['version']}"
+        assert status["version"] == "2.0.1", f"Unexpected version: {status['version']}"
         print(f"[PASS] GET /api/status (ip={status['ip']}, port={status['port']})")
 
         # 3. Default preset repo FG NG
