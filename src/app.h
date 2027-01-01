@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#define APP_VERSION "1.0.8"
+#define APP_VERSION "1.0.9"
 #define APP_NAME "Slop ELF Updater"
 /* GitHub account that hosts slop-elf-updater. Override at build time with
  * make GITHUB_OWNER=<username>, or change the Community URL in Settings. */
@@ -28,6 +28,8 @@
 
 #define MAX_ASSETS 64
 #define MAX_REPOS  64
+#define MAX_FAVORITES 256
+#define MAX_RELEASES_LIST 10
 
 typedef struct {
     char *data;
@@ -59,6 +61,14 @@ typedef struct {
 } gh_release_t;
 
 typedef struct {
+    char tag_name[128];
+    char name[256];
+    char published_at[64];
+    char html_url[512];
+    bool prerelease;
+} gh_release_summary_t;
+
+typedef struct {
     char full_name[260];       /* owner/repo */
     char url[512];             /* https://github.com/owner/repo */
     char label[128];           /* friendly name */
@@ -70,6 +80,10 @@ typedef struct {
     time_t latest_checked_at;  /* unix epoch of last check */
     bool has_update;           /* latest_tag != installed_tag (when installed) */
     char asset_families[512];  /* normalized ELF asset families from last release */
+    bool favorite;             /* starred in My Repos / Community */
+    bool locked;               /* skip during Update All */
+    char latest_notes[800];    /* trimmed release notes for What's new preview */
+    char latest_url[512];      /* HTML URL of latest release */
 } tracked_repo_t;
 
 typedef struct {
@@ -101,6 +115,8 @@ typedef struct {
     app_settings_t settings;
     tracked_repo_t repos[MAX_REPOS];
     int repo_count;
+    char favorites[MAX_FAVORITES][260];
+    int favorite_count;
     dl_progress_t progress;
 } app_ctx_t;
 
@@ -129,6 +145,18 @@ bool parse_github_repo(const char *input, char *owner, size_t owner_sz,
 int gh_fetch_latest_release(const app_settings_t *settings,
                             const char *owner, const char *repo,
                             gh_release_t *out, char *err, size_t err_sz);
+int gh_fetch_release_by_tag(const app_settings_t *settings,
+                            const char *owner, const char *repo,
+                            const char *tag,
+                            gh_release_t *out, char *err, size_t err_sz);
+int gh_fetch_releases_list(const app_settings_t *settings,
+                           const char *owner, const char *repo, int limit,
+                           gh_release_summary_t *out, int *out_count,
+                           char *err, size_t err_sz);
+int gh_fetch_latest_tag_lightweight(const app_settings_t *settings,
+                                    const char *owner, const char *repo,
+                                    char *out_tag, size_t out_sz,
+                                    char *err, size_t err_sz);
 int gh_download_elf(app_ctx_t *ctx, const char *download_url,
                     const char *payload_dir, const char *target_filename,
                     int64_t *out_bytes, char *err, size_t err_sz);
@@ -152,6 +180,9 @@ int state_upsert_repo_locked(app_ctx_t *ctx, const char *full_name,
                              const char *label, tracked_repo_t **out_ptr);
 bool state_remove_repo_locked(app_ctx_t *ctx, const char *full_name);
 int state_count_updates_locked(const app_ctx_t *ctx);
+bool state_is_favorite_locked(const app_ctx_t *ctx, const char *full_name);
+bool state_set_favorite_locked(app_ctx_t *ctx, const char *full_name, bool fav);
+void state_clear_favorites_locked(app_ctx_t *ctx);
 
 /* server.c */
 int server_start(app_ctx_t *ctx);

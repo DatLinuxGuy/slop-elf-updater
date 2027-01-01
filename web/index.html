@@ -204,6 +204,24 @@
   footer.site { text-align:center; padding: 8px 16px 90px; font-size: 13px; }
   footer.site a { color: #93c5fd; }
   #updateAllSummary h3 { margin: 12px 0 4px; font-size: 14px; }
+
+  .star-btn { background: transparent; border: 1px solid #30363d; color: #9198a1; padding: 3px 8px; border-radius: 6px; font-size: 15px; line-height: 1; cursor: pointer; min-width: 32px; }
+  .star-btn.active { color: #fbbf24; border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.12); }
+  .ver-pill { background: rgba(96,165,250,0.16); color: #93c5fd; border: 1px solid rgba(96,165,250,0.32); font-size: 11px; padding: 2px 7px; margin-left: 6px; vertical-align: middle; }
+  .fw-pill { background: rgba(167,139,250,0.16); color: #c4b5fd; border: 1px solid rgba(167,139,250,0.32); font-size: 11px; padding: 2px 7px; }
+  .lock-pill { background: rgba(245,158,11,0.16); color: #fcd34d; border: 1px solid rgba(245,158,11,0.35); font-size: 11px; padding: 2px 7px; }
+  .community-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+  .community-controls input[type="search"] { flex: 1 1 180px; min-width: 0; }
+  .community-controls select, .rel-select { background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 8px; padding: 7px 10px; font-size: 13px; max-width: 100%; }
+  .cat-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .cat-pill { background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
+  .cat-pill.active { background: #2563eb; color: #fff; border-color: #3b82f6; }
+  .pager-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+  .section-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #93c5fd; margin: 12px 0 6px; }
+  .whats-new { margin-top: 8px; background: rgba(255,255,255,0.03); border: 1px solid #30363d; border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+  .whats-new summary { cursor: pointer; font-weight: 600; color: #93c5fd; }
+  .whats-new-body { margin-top: 6px; white-space: pre-wrap; color: #c9d1d9; font-size: 12.5px; line-height: 1.5; max-height: 180px; overflow-y: auto; }
+  .card-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 </style>
 </head>
 <body>
@@ -213,7 +231,7 @@
     <h1>Slop ELF Updater</h1>
     <small id="hdrSub">Connecting...</small>
   </div>
-  <span id="hdrBadge" class="pill">v1.0.8</span>
+  <span id="hdrBadge" class="pill">v1.0.9</span>
 </header>
 <div class="project-links">
   <a id="projectLink" href="https://github.com/DatLinuxGuy/slop-elf-updater" target="_blank" rel="noopener">GitHub project</a>
@@ -255,6 +273,10 @@
         <div>
           <h2 id="relTitle" style="margin-bottom:2px"></h2>
           <div id="relMeta" class="muted"></div>
+          <div id="releasePickerRow" class="row" style="margin-top:8px;display:none">
+            <label for="releasePicker" class="muted" style="font-size:12px">Release:</label>
+            <select id="releasePicker" class="rel-select" aria-label="Select release version"></select>
+          </div>
         </div>
         <button id="saveRepoBtn" class="sm sec" data-action="save-repo">+ Save to My Repos</button>
       </div>
@@ -295,7 +317,24 @@
       <div id="updateAllSummary" style="display:none;margin-top:12px" aria-live="polite"></div>
       <div id="reposList" style="margin-top:8px"></div>
       <div class="row" style="margin-top:14px">
-        <button id="clearReposBtn" class="full sec" type="button" data-action="ask-clear-repos">Clear Repo List</button>
+        <button id="exportReposBtn" class="sm sec" type="button" data-action="export-repos">Export JSON</button>
+        <button id="importReposToggleBtn" class="sm sec" type="button" data-action="toggle-import-repos">Import JSON</button>
+        <button id="clearReposBtn" class="sm sec" type="button" data-action="ask-clear-repos">Clear Repo List</button>
+      </div>
+      <div id="importReposBox" class="opt-box" style="display:none;margin-top:10px">
+        <div class="muted" style="margin-bottom:6px">Import saved repositories, favourites, and lock states from a JSON file or pasted JSON:</div>
+        <div class="row" style="margin-bottom:8px">
+          <input id="importReposFile" type="file" accept=".json,application/json" style="font-size:12px;max-width:100%">
+          <select id="importReposMode" class="rel-select">
+            <option value="merge">Merge with current list</option>
+            <option value="replace">Replace current list</option>
+          </select>
+        </div>
+        <textarea id="importReposText" rows="4" placeholder='{"repos":[{"repo":"Swordpdf/ps5-fgng","favorite":true,"locked":false}]}' style="width:100%;box-sizing:border-box;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:8px;padding:8px;font-family:ui-monospace,monospace;font-size:12px"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="doImportReposBtn" class="sm green" type="button" data-action="do-import-repos">Import</button>
+          <button class="sm sec" type="button" data-action="toggle-import-repos">Cancel</button>
+        </div>
       </div>
       <div id="clearReposConfirm" class="opt-box" style="display:none;margin-top:10px">
         <div style="margin-bottom:10px">Remove all repositories from My Repos? You can keep their ELF files or delete those files from the PS5. Backups in the old etaHEN folder are not deleted.</div>
@@ -316,8 +355,21 @@
         <button id="communityRefreshBtn" class="sm sec" data-action="refresh-community">Refresh</button>
       </div>
       <div class="muted" style="margin-top:6px">Payload repositories shared by the community. Tap <b>View Release</b> to see the latest <code>.elf</code> files, or <b>Add to My Repos</b> to follow one for updates.</div>
+      <div class="community-controls">
+        <input id="communitySearch" type="search" placeholder="Search community payloads..." autocomplete="off">
+        <select id="communityPerPage" aria-label="Items per page">
+          <option value="15">15 / page</option>
+          <option value="20" selected>20 / page</option>
+          <option value="50">50 / page</option>
+          <option value="100">100 / page</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+      <div id="communityCats" class="cat-bar"></div>
       <div id="communityNotice" class="muted" style="display:none;margin-top:8px"></div>
+      <div id="communityPagerTop" class="pager-row" style="display:none"></div>
       <div id="communityList" style="margin-top:8px"><div class="muted">Loading...</div></div>
+      <div id="communityPager" class="pager-row" style="display:none"></div>
     </div>
   </section>
 
@@ -669,7 +721,36 @@ function usePreset(url) {
   fetchRelease(url);
 }
 
-async function fetchRelease(overrideUrl) {
+let releasePickerRepo = '';
+async function loadReleasePicker(repo, selectedTag) {
+  const row = document.getElementById('releasePickerRow');
+  const sel = document.getElementById('releasePicker');
+  if (!row || !sel || !repo) return;
+  try {
+    const res = await api('/api/github/releases?url=' + encodeURIComponent(repo) + '&limit=5');
+    const list = res.releases || [];
+    if (list.length <= 1) {
+      row.style.display = 'none';
+      sel.innerHTML = '';
+      return;
+    }
+    releasePickerRepo = repo;
+    sel.innerHTML = list.map((r, idx) => {
+      const parts = [r.tag_name];
+      const meta = [];
+      if (idx === 0 || r.is_latest) meta.push('Latest');
+      if (r.prerelease) meta.push('Pre-release');
+      if (r.published_at) meta.push(String(r.published_at).slice(0, 10));
+      const label = meta.length ? (r.tag_name + ' (' + meta.join(' · ') + ')') : r.tag_name;
+      return '<option value="' + esc(r.tag_name) + '"' + (r.tag_name === selectedTag ? ' selected' : '') + '>' + esc(label) + '</option>';
+    }).join('');
+    row.style.display = 'flex';
+  } catch (e) {
+    row.style.display = 'none';
+  }
+}
+
+async function fetchRelease(overrideUrl, tag) {
   const input = document.getElementById('repoInput');
   const url = (overrideUrl || input.value || '').trim();
   if (!url) { toast('Paste a GitHub repository URL first', 'err'); return; }
@@ -679,10 +760,18 @@ async function fetchRelease(overrideUrl) {
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner"></span> Fetching release...';
   try {
-    const rel = await api('/api/github/release?url=' + encodeURIComponent(url));
+    let ep = '/api/github/release?url=' + encodeURIComponent(url);
+    if (tag) ep += '&tag=' + encodeURIComponent(tag);
+    const rel = await api(ep);
     currentRelease = rel;
     if (rel.saved !== undefined) markRepoSaved(rel.full_name, !!rel.saved);
-    renderRelease(rel);
+    renderRelease(rel, !!tag);
+    if (!tag || releasePickerRepo.toLowerCase() !== String(rel.full_name).toLowerCase()) {
+      loadReleasePicker(rel.full_name, rel.tag_name);
+    } else {
+      const sel = document.getElementById('releasePicker');
+      if (sel) sel.value = rel.tag_name;
+    }
     syncSavedRepos();
   } catch (e) {
     toast(e.message, 'err');
@@ -692,14 +781,14 @@ async function fetchRelease(overrideUrl) {
   }
 }
 
-function renderRelease(rel) {
+function renderRelease(rel, keepReadme) {
   const card = document.getElementById('releaseCard');
   card.style.display = 'block';
   updateSaveRepoButton();
   document.getElementById('relTitle').textContent = rel.full_name + '  (' + rel.tag_name + ')';
   const gh = document.getElementById('releaseGithubLink');
   if (gh) gh.href = 'https://github.com/' + rel.full_name;
-  loadReadme(rel.full_name);
+  if (!keepReadme) loadReadme(rel.full_name);
   let meta = [];
   if (rel.release_name && rel.release_name !== rel.tag_name) meta.push(rel.release_name);
   if (rel.published_at) meta.push('Released ' + fmtDate(rel.published_at));
@@ -776,16 +865,146 @@ async function installAsset(idx) {
 
 
 let communityLoading = false;
+let communityAllRepos = [];
+let communityVersions = {};
+let communityCategory = 'All';
+let communityQuery = '';
+let communityPage = 1;
+let communityPerPage = 20;
+
+function sortCommunityRepos(list) {
+  return list.slice().sort((a, b) => {
+    const an = String(a.name || a.repo || '').toLowerCase();
+    const bn = String(b.name || b.repo || '').toLowerCase();
+    if (an < bn) return -1;
+    if (an > bn) return 1;
+    return String(a.repo || '').toLowerCase().localeCompare(String(b.repo || '').toLowerCase());
+  });
+}
+
+function renderCommunityCategories() {
+  const bar = document.getElementById('communityCats');
+  if (!bar) return;
+  const favCount = communityAllRepos.filter(r => r.favorite).length;
+  const cats = Array.from(new Set(communityAllRepos.map(r => r.category).filter(Boolean)))
+    .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const pills = ['All', 'Favourites'].concat(cats);
+  bar.innerHTML = pills.map(c => {
+    const label = c === 'Favourites' ? ('★ Favourites' + (favCount ? ' (' + favCount + ')' : '')) : c;
+    const active = communityCategory === c ? ' active' : '';
+    return '<button type="button" class="cat-pill' + active + '" data-action="community-cat" data-value="' + esc(c) + '">' + esc(label) + '</button>';
+  }).join('');
+}
+
+function renderCommunity() {
+  const box = document.getElementById('communityList');
+  const pager = document.getElementById('communityPager');
+  const pagerTop = document.getElementById('communityPagerTop');
+  if (!box) return;
+  renderCommunityCategories();
+
+  const q = communityQuery.trim().toLowerCase();
+  let filtered = sortCommunityRepos(communityAllRepos).filter(r => {
+    if (communityCategory === 'Favourites' && !r.favorite) return false;
+    if (communityCategory !== 'All' && communityCategory !== 'Favourites' && r.category !== communityCategory) return false;
+    if (!q) return true;
+    const hay = [r.name, r.repo, r.author, r.description, r.category, r.firmware].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+
+  const total = filtered.length;
+  if (!total) {
+    box.innerHTML = '<div class="muted">' + (communityAllRepos.length ? 'No matching community repositories.' : 'No community repositories listed yet.') + '</div>';
+    if (pager) pager.style.display = 'none';
+    if (pagerTop) pagerTop.style.display = 'none';
+    return;
+  }
+
+  const perPage = communityPerPage === 'all' ? total : Math.max(1, Number(communityPerPage) || 20);
+  const totalPages = Math.max(1, Math.ceil(total / perPage));
+  if (communityPage > totalPages) communityPage = totalPages;
+  if (communityPage < 1) communityPage = 1;
+  const startIdx = (communityPage - 1) * perPage;
+  const pageItems = filtered.slice(startIdx, startIdx + perPage);
+  const endIdx = startIdx + pageItems.length;
+
+  box.innerHTML = pageItems.map(r => {
+    const key = String(r.repo).toLowerCase();
+    const saved = savedRepos.includes(key);
+    const ver = communityVersions[key] || r.latest_version || '';
+    return '<div class="list-item community-item" data-repo="' + esc(r.repo) + '">' +
+      '<div class="row-between">' +
+        '<div>' +
+          '<div class="card-title-row">' +
+            '<button type="button" class="star-btn' + (r.favorite ? ' active' : '') + '" data-action="toggle-fav" data-value="' + esc(r.repo) + '" title="' + (r.favorite ? 'Unfavourite' : 'Favourite') + '" aria-label="Toggle favourite">' + (r.favorite ? '★' : '☆') + '</button>' +
+            '<span class="asset-name">' + esc(r.name || r.repo) + '</span>' +
+            '<span class="pill ver-pill" data-ver-repo="' + esc(key) + '"' + (ver ? '' : ' style="display:none"') + '>' + esc(ver) + '</span>' +
+          '</div>' +
+          '<div class="meta">by ' + esc(r.author || '') + ' &middot; ' + esc(r.repo) + '</div>' +
+        '</div>' +
+        '<div class="row">' +
+          (r.firmware ? '<span class="pill fw-pill">' + esc(r.firmware) + '</span>' : '') +
+          (r.category ? '<span class="pill">' + esc(r.category) + '</span>' : '') +
+        '</div>' +
+      '</div>' +
+      (r.description ? '<div class="meta" style="margin-top:6px">' + esc(r.description) + '</div>' : '') +
+      '<div class="row" style="margin-top:10px">' +
+        '<button class="sm" data-action="community-view" data-value="' + esc(r.repo) + '">View Release</button>' +
+        githubLinkHtml(r.repo) +
+        '<button class="sm ' + (saved ? 'sec' : 'green') + '" data-action="community-add" data-value="' + esc(r.repo) + '"' +
+          (saved ? ' disabled' : '') + '>' + (saved ? 'Already in My Repos' : 'Add to My Repos') + '</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+
+  const pagerHtml = '<div class="muted" style="font-size:12px">Showing ' + (startIdx + 1) + '–' + endIdx + ' of ' + total + '</div>' +
+    (totalPages > 1
+      ? '<div class="row">' +
+          '<button type="button" class="sm sec" data-action="community-page" data-value="prev"' + (communityPage <= 1 ? ' disabled' : '') + '>Prev</button>' +
+          '<span class="muted" style="font-size:12px">Page ' + communityPage + ' / ' + totalPages + '</span>' +
+          '<button type="button" class="sm sec" data-action="community-page" data-value="next"' + (communityPage >= totalPages ? ' disabled' : '') + '>Next</button>' +
+        '</div>'
+      : '');
+  if (pager) { pager.innerHTML = pagerHtml; pager.style.display = 'flex'; }
+  if (pagerTop) { pagerTop.innerHTML = pagerHtml; pagerTop.style.display = totalPages > 1 ? 'flex' : 'none'; }
+}
+
+async function fetchCommunityVersions(repos, refresh) {
+  if (!repos || !repos.length) return;
+  const targets = repos.map(r => r.repo).filter(Boolean);
+  if (!targets.length) return;
+  try {
+    const q = '/api/community/versions?repos=' + encodeURIComponent(targets.join(',')) + (refresh ? '&refresh=1' : '');
+    const res = await api(q);
+    const vers = res.versions || {};
+    Object.keys(vers).forEach(k => {
+      const v = vers[k];
+      if (v) {
+        const lk = k.toLowerCase();
+        communityVersions[lk] = v;
+        const badge = document.querySelector('.ver-pill[data-ver-repo="' + CSS.escape(lk) + '"]');
+        if (badge) { badge.textContent = v; badge.style.display = 'inline-block'; }
+      }
+    });
+  } catch (e) {
+    /* Non-fatal: version pills are best-effort */
+  }
+}
+
 async function loadCommunity(refresh) {
   const box = document.getElementById('communityList');
   const notice = document.getElementById('communityNotice');
   if (communityLoading) return;
   communityLoading = true;
-  if (!box.children.length || box.textContent.trim() === 'Loading...') box.innerHTML = '<div class="muted">Loading community list...</div>';
+  if (!communityAllRepos.length) box.innerHTML = '<div class="muted">Loading community list...</div>';
   try {
     await syncSavedRepos();
     const res = await api('/api/community' + (refresh ? '?refresh=1' : ''));
-    const repos = res.repos || [];
+    const repos = sortCommunityRepos(res.repos || []);
+    communityAllRepos = repos;
+    repos.forEach(r => {
+      if (r.latest_version) communityVersions[String(r.repo).toLowerCase()] = r.latest_version;
+    });
     if (res.warning) {
       notice.style.display = 'block';
       notice.textContent = res.warning;
@@ -793,27 +1012,8 @@ async function loadCommunity(refresh) {
       notice.style.display = 'none';
       notice.textContent = '';
     }
-    if (!repos.length) {
-      box.innerHTML = '<div class="muted">No community repositories listed yet.</div>';
-      return;
-    }
-    box.innerHTML = repos.map(r => {
-      const saved = savedRepos.includes(String(r.repo).toLowerCase());
-      return '<div class="list-item community-item" data-repo="' + esc(r.repo) + '">' +
-        '<div class="row-between">' +
-          '<div><div class="asset-name">' + esc(r.name || r.repo) + '</div>' +
-          '<div class="meta">by ' + esc(r.author || '') + ' &middot; ' + esc(r.repo) + '</div></div>' +
-          (r.category ? '<span class="pill">' + esc(r.category) + '</span>' : '') +
-        '</div>' +
-        (r.description ? '<div class="meta" style="margin-top:6px">' + esc(r.description) + '</div>' : '') +
-        '<div class="row" style="margin-top:10px">' +
-          '<button class="sm" data-action="community-view" data-value="' + esc(r.repo) + '">View Release</button>' +
-          githubLinkHtml(r.repo) +
-          '<button class="sm ' + (saved ? 'sec' : 'green') + '" data-action="community-add" data-value="' + esc(r.repo) + '"' +
-            (saved ? ' disabled' : '') + '>' + (saved ? 'Already in My Repos' : 'Add to My Repos') + '</button>' +
-        '</div>' +
-      '</div>';
-    }).join('');
+    renderCommunity();
+    fetchCommunityVersions(repos, !!refresh);
   } catch (e) {
     box.innerHTML = '<div class="muted">Could not load the community list: ' + esc(e.message) + '</div>';
   } finally {
@@ -851,6 +1051,61 @@ async function addCommunityRepo(repo, btn) {
   }
 }
 
+async function toggleFavorite(repo) {
+  try {
+    const res = await postJson('/api/favorites', { repo });
+    const fav = !!res.favorite;
+    const key = String(res.repo || repo).toLowerCase();
+    communityAllRepos.forEach(r => {
+      if (String(r.repo).toLowerCase() === key) r.favorite = fav;
+    });
+    if (document.getElementById('tab-community').classList.contains('active')) renderCommunity();
+    loadRepos();
+    toast((fav ? 'Added ' : 'Removed ') + (res.repo || repo) + (fav ? ' to Favourites' : ' from Favourites'), 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+async function toggleRepoLock(repo) {
+  try {
+    const res = await postJson('/api/repos/lock', { repo });
+    toast((res.locked ? 'Locked ' : 'Unlocked ') + (res.repo || repo) + (res.locked ? ' (skipped in Update All)' : ''), 'ok');
+    loadRepos();
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
+
+function exportReposJson() {
+  window.location.href = '/api/repos/export';
+}
+
+async function importReposJson() {
+  const ta = document.getElementById('importReposText');
+  const modeSel = document.getElementById('importReposMode');
+  const raw = (ta ? ta.value : '').trim();
+  if (!raw) { toast('Select a JSON file or paste exported JSON first', 'err'); return; }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (e) {
+    toast('Invalid JSON: ' + e.message, 'err');
+    return;
+  }
+  parsed.mode = modeSel ? modeSel.value : 'merge';
+  try {
+    const res = await postJson('/api/repos/import', parsed);
+    toast('Imported ' + res.imported + ' repo(s) (' + res.total + ' total)', 'ok');
+    const box = document.getElementById('importReposBox');
+    if (box) box.style.display = 'none';
+    if (ta) ta.value = '';
+    await loadRepos();
+    if (communityAllRepos.length) loadCommunity(false);
+  } catch (e) {
+    toast(e.message, 'err');
+  }
+}
 
 function githubLinkHtml(repo) {
   const name = String(repo || '').replace(/^https?:\/\/github\.com\//i, '').replace(/\/$/, '');
@@ -1119,6 +1374,48 @@ async function saveCurrentRepo() {
   }
 }
 
+function renderRepoCard(r) {
+  const installed = r.installed !== undefined ? r.installed : !!(r.installed_tag || r.installed_file);
+  const statusPill = r.has_update
+    ? '<span class="pill warn">Update: ' + esc(r.latest_tag) + '</span>'
+    : (installed
+        ? '<span class="pill ok">Installed on PS5' + (r.installed_tag ? ': ' + esc(r.installed_tag) : '') + '</span>'
+        : '<span class="pill">Not installed</span>');
+  const lockPill = r.locked ? '<span class="pill lock-pill">Locked</span>' : '';
+  const files = r.disk_files || (r.installed_file ? [r.installed_file] : []);
+  const whatsNew = (r.has_update && r.latest_notes)
+    ? '<details class="whats-new"><summary>What\'s new (' + esc(r.latest_tag || 'latest') + ')</summary>' +
+        '<div class="whats-new-body">' + esc(r.latest_notes) + '</div>' +
+        (r.latest_url ? '<div style="margin-top:6px"><a href="' + esc(r.latest_url) + '" target="_blank" rel="noopener">Full release notes on GitHub</a></div>' : '') +
+      '</details>'
+    : '';
+  return '<div class="list-item" data-repo="' + esc(r.full_name) + '">' +
+    '<div class="row-between">' +
+      '<div>' +
+        '<div class="card-title-row">' +
+          '<button type="button" class="star-btn' + (r.favorite ? ' active' : '') + '" data-action="toggle-fav" data-value="' + esc(r.full_name) + '" title="' + (r.favorite ? 'Unfavourite' : 'Favourite') + '" aria-label="Toggle favourite">' + (r.favorite ? '★' : '☆') + '</button>' +
+          '<span class="asset-name">' + esc(r.label || r.full_name) + '</span>' +
+        '</div>' +
+        '<div class="meta">' + esc(r.full_name) + '</div>' +
+      '</div>' +
+      '<div class="row">' + lockPill + statusPill + '</div>' +
+    '</div>' +
+    (files.length ? '<div class="meta">' + (r.has_update ? 'Installed on PS5 · ' : '') + 'File: ' +
+      files.map(f => '<code>' + esc(f) + '</code>').join(', ') +
+      (r.latest_tag ? ' • Latest: ' + esc(r.latest_tag) : '') + '</div>' :
+      (r.latest_tag ? '<div class="meta">Latest release: ' + esc(r.latest_tag) + '</div>' : '')) +
+    whatsNew +
+    '<div class="row" style="margin-top:10px">' +
+      '<button class="sm ' + (r.has_update ? 'amber' : '') + '" data-action="inspect" data-value="' + esc(r.full_name) + '">' + (r.has_update ? 'Update Now' : 'View Release') + '</button>' +
+      githubLinkHtml(r.full_name) +
+      '<button class="sm sec" data-action="toggle-lock" data-value="' + esc(r.full_name) + '">' + (r.locked ? 'Unlock' : 'Lock') + '</button>' +
+      (files.length ? '<button class="sm amber" data-action="ask-remove-elf" data-value="' + esc(JSON.stringify(files)) + '">Remove ELF</button>' : '') +
+      '<button class="sm sec" data-action="remove-repo" data-value="' + esc(r.full_name) + '">Remove Repo</button>' +
+    '</div>' +
+    '<div class="inline-confirm-slot"></div>' +
+  '</div>';
+}
+
 async function loadRepos() {
   const box = document.getElementById('reposList');
   const sequence = ++reposLoadSequence;
@@ -1133,32 +1430,18 @@ async function loadRepos() {
       box.innerHTML = '<div class="muted">No saved repositories yet. Fetch any GitHub URL in Explore!</div>';
       return;
     }
-    box.innerHTML = repos.map(r => {
-      const installed = r.installed !== undefined ? r.installed : !!(r.installed_tag || r.installed_file);
-      const statusPill = r.has_update
-        ? '<span class="pill warn">Update: ' + esc(r.latest_tag) + '</span>'
-        : (installed
-            ? '<span class="pill ok">Installed on PS5' + (r.installed_tag ? ': ' + esc(r.installed_tag) : '') + '</span>'
-            : '<span class="pill">Not installed</span>');
-      const files = r.disk_files || (r.installed_file ? [r.installed_file] : []);
-      return '<div class="list-item">' +
-        '<div class="row-between">' +
-          '<div><div class="asset-name">' + esc(r.label || r.full_name) + '</div><div class="meta">' + esc(r.full_name) + '</div></div>' +
-          statusPill +
-        '</div>' +
-        (files.length ? '<div class="meta">' + (r.has_update ? 'Installed on PS5 · ' : '') + 'File: ' +
-          files.map(f => '<code>' + esc(f) + '</code>').join(', ') +
-          (r.latest_tag ? ' • Latest: ' + esc(r.latest_tag) : '') + '</div>' :
-          (r.latest_tag ? '<div class="meta">Latest release: ' + esc(r.latest_tag) + '</div>' : '')) +
-        '<div class="row" style="margin-top:10px">' +
-          '<button class="sm ' + (r.has_update ? 'amber' : '') + '" data-action="inspect" data-value="' + esc(r.full_name) + '">' + (r.has_update ? 'Update Now' : 'View Release') + '</button>' +
-          githubLinkHtml(r.full_name) +
-          (files.length ? '<button class="sm amber" data-action="ask-remove-elf" data-value="' + esc(JSON.stringify(files)) + '">Remove ELF</button>' : '') +
-          '<button class="sm sec" data-action="remove-repo" data-value="' + esc(r.full_name) + '">Remove Repo</button>' +
-        '</div>' +
-        '<div class="inline-confirm-slot"></div>' +
-      '</div>';
-    }).join('');
+    const favs = repos.filter(r => r.favorite);
+    const others = repos.filter(r => !r.favorite);
+    let html = '';
+    if (favs.length > 0) {
+      html += '<div id="favReposSection"><div class="section-label">★ Favourites</div>' + favs.map(renderRepoCard).join('') + '</div>';
+      if (others.length > 0) {
+        html += '<div class="section-label">All Repositories</div>' + others.map(renderRepoCard).join('');
+      }
+    } else {
+      html = repos.map(renderRepoCard).join('');
+    }
+    box.innerHTML = html;
   } catch (e) {
     box.innerHTML = '<div class="muted">Error: ' + esc(e.message) + '</div>';
   }
@@ -1565,11 +1848,57 @@ document.addEventListener('click', e => {
     case 'copy-legacy': copyLegacy(); break;
     case 'run': runPayload(value); break;
     case 'delete': deleteInstalled(value, btn); break;
+    case 'toggle-fav': toggleFavorite(value); break;
+    case 'toggle-lock': toggleRepoLock(value); break;
+    case 'export-repos': exportReposJson(); break;
+    case 'toggle-import-repos': {
+      const box = document.getElementById('importReposBox');
+      if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+      break;
+    }
+    case 'do-import-repos': importReposJson(); break;
+    case 'community-cat': communityCategory = value || 'All'; communityPage = 1; renderCommunity(); break;
+    case 'community-page':
+      if (value === 'prev' && communityPage > 1) communityPage--;
+      if (value === 'next') communityPage++;
+      renderCommunity();
+      break;
   }
 });
 
 document.getElementById('repoInput').addEventListener('keydown', e => {
   if (e.key === 'Enter') fetchRelease();
+});
+
+const commSearchEl = document.getElementById('communitySearch');
+if (commSearchEl) commSearchEl.addEventListener('input', e => {
+  communityQuery = e.target.value || '';
+  communityPage = 1;
+  renderCommunity();
+});
+
+const commPerPageEl = document.getElementById('communityPerPage');
+if (commPerPageEl) commPerPageEl.addEventListener('change', e => {
+  communityPerPage = e.target.value === 'all' ? 'all' : (parseInt(e.target.value, 10) || 20);
+  communityPage = 1;
+  renderCommunity();
+});
+
+const relPickerEl = document.getElementById('releasePicker');
+if (relPickerEl) relPickerEl.addEventListener('change', e => {
+  if (currentRelease && e.target.value) fetchRelease(currentRelease.full_name, e.target.value);
+});
+
+const importFileEl = document.getElementById('importReposFile');
+if (importFileEl) importFileEl.addEventListener('change', e => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const ta = document.getElementById('importReposText');
+    if (ta) ta.value = String(reader.result || '');
+  };
+  reader.readAsText(file);
 });
 
 window.addEventListener('focus', () => {

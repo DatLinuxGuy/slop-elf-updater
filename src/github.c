@@ -777,3 +777,305 @@ int gh_fetch_readme(const app_settings_t *settings, const char *owner, const cha
     snprintf(err, err_sz, "No README found for %s/%s (HTTP %ld)", owner, repo, last_code);
     return 1;
 }
+
+static bool is_valid_tag(const char *tag) {
+    if (!tag || !*tag || strlen(tag) >= 120) return false;
+    if (strstr(tag, "..") != NULL) return false;
+    for (const char *c = tag; *c; c++) {
+        unsigned char u = (unsigned char)*c;
+        if (u <= ' ' || u >= 0x7f || *c == '?' || *c == '#' || *c == '/' || *c == '\\' || *c == '"' || *c == '\'')
+            return false;
+    }
+    return true;
+}
+
+typedef struct {
+    char location[512];
+} loc_hdr_t;
+
+static size_t capture_location_hdr(char *buffer, size_t size, size_t nitems, void *userdata) {
+    size_t total = size * nitems;
+    loc_hdr_t *lh = (loc_hdr_t *)userdata;
+    if (!lh || lh->location[0]) return total;
+    if (total > 9 && strncasecmp(buffer, "Location:", 9) == 0) {
+        size_t i = 9;
+        while (i < total && (buffer[i] == ' ' || buffer[i] == '\t')) i++;
+        size_t out = 0;
+        while (i < total && buffer[i] != '\r' && buffer[i] != '\n' && out + 1 < sizeof(lh->location)) {
+            lh->location[out++] = buffer[i++];
+        }
+        lh->location[out] = '\0';
+    }
+    return total;
+}
+
+static bool extract_tag_from_url(const char *url, char *out_tag, size_t out_sz) {
+    const char *m = strstr(url, "/releases/tag/");
+    if (!m) return false;
+    m += strlen("/releases/tag/");
+    char raw[128];
+    size_t i = 0;
+    while (m[i] && m[i] != '?' && m[i] != '#' && m[i] != '/' && m[i] != '"' && m[i] != '\'' &&
+           m[i] != '<' && (unsigned char)m[i] > ' ' && i + 1 < sizeof(raw)) {
+        raw[i] = m[i];
+        i++;
+    }
+    raw[i] = '\0';
+    if (!raw[0]) return false;
+    url_decode(raw, out_tag, out_sz);
+    return out_tag[0] != '\0';
+}
+
+/* Zero-API-quota latest tag resolver using HEAD /releases/latest redirect (with /releases HTML fallback). */
+int gh_fetch_latest_tag_lightweight(const app_settings_t *settings,
+                                    const char *owner, const char *repo,
+                                    char *out_tag, size_t out_sz,
+                                    char *err, size_t err_sz) {
+    if (out_tag && out_sz) out_tag[0] = '\0';
+    if (err && err_sz) err[0] = '\0';
+
+    char base[256];
+    mock_github_base(base, sizeof(base));
+    char url[600];
+    if (base[0]) snprintf(url, sizeof(url), "%s/web/%s/%s/releases/latest", base, owner, repo);
+    else snprintf(url, sizeof(url), "https://github.com/%s/%s/releases/latest", owner, repo);
+
+    CURL *curl = curl_easy_init();
+    if (!curl) {
+        if (err && err_sz) snprintf(err, err_sz, "curl_easy_init failed");
+        return -1;
+    }
+
+    loc_hdr_t lh;
+    memset(&lh, 0, sizeof(lh));
+    struct curl_slist *hdrs = curl_slist_append(NULL, "Accept: text/html,application/xhtml+xml");
+
+    configure_curl_tls(curl, settings);
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(curl, CURLOPT_HTTPHEADER, hdrs);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "slop-elf-updater/" APP_VERSION);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 6L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, capture_location_hdr);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &lh);
+
+    CURLcode res = curl_easy_perform(curl);
+    long code = 0;
+    if (res == CURLE_OK) curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    curl_slist_free_all(hdrs);
+    curl_easy_cleanup(curl);
+
+    if (res == CURLE_OK && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) &&
+        lh.location[0] && extract_tag_from_url(lh.location, out_tag, out_sz)) {
+        return 0;
+    }
+
+    /* Fallback: GET /releases HTML page (still zero api.github.com quota) for prerelease-only repos */
+    if (base[0]) snprintf(url, sizeof(url), "%s/web/%s/%s/releases", base, owner, repo);
+    else snprintf(url, sizeof(url), "https://github.com/%s/%s/releases", owner, repo);
+
+    strbuf_t body;
+    sb_init(&body);
+    long code2 = 0;
+    char lerr[256] = {0};
+    int rc = http_get_text(settings, url, false, &code2, NULL, 0, &body, lerr, sizeof(lerr));
+    if (rc == 0 && code2 == 200 && body.data) {
+        char needle[320];
+        snprintf(needle, sizeof(needle), "/%s/%s/releases/tag/", owner, repo);
+        const char *hit = strstr(body.data, needle);
+        if (hit && extract_tag_from_url(hit, out_tag, out_sz)) {
+            sb_free(&body);
+            return 0;
+        }
+    }
+    sb_free(&body);
+    if (err && err_sz) snprintf(err, err_sz, "%s", lerr[0] ? lerr : "No release tag found");
+    return -1;
+}
+
+int gh_fetch_releases_list(const app_settings_t *settings,
+                           const char *owner, const char *repo, int limit,
+                           gh_release_summary_t *out, int *out_count,
+                           char *err, size_t err_sz) {
+    if (out_count) *out_count = 0;
+    if (err && err_sz) err[0] = '\0';
+    if (limit < 1) limit = 5;
+    if (limit > MAX_RELEASES_LIST) limit = MAX_RELEASES_LIST;
+
+    char base[256];
+    mock_github_base(base, sizeof(base));
+    char url[600];
+    if (base[0]) snprintf(url, sizeof(url), "%s/repos/%s/%s/releases?per_page=%d", base, owner, repo, limit);
+    else snprintf(url, sizeof(url), "https://api.github.com/repos/%s/%s/releases?per_page=%d", owner, repo, limit);
+
+    strbuf_t body;
+    sb_init(&body);
+    long code = 0;
+    if (http_get_text(settings, url, true, &code, NULL, 0, &body, err, err_sz) != 0) {
+        sb_free(&body);
+        return -1;
+    }
+
+    if (code == 200 && body.data) {
+        json_val_t *arr = json_parse(body.data);
+        sb_free(&body);
+        if (!arr || arr->type != JSON_ARRAY) {
+            json_free(arr);
+            if (err && err_sz) snprintf(err, err_sz, "Invalid releases JSON");
+            return -1;
+        }
+        int n = 0;
+        for (size_t i = 0; i < arr->u.arr.len && n < limit; i++) {
+            const json_val_t *item = arr->u.arr.items[i];
+            if (!item || item->type != JSON_OBJECT) continue;
+            if (json_get_bool(item, "draft", false)) continue;
+            const char *tag = json_get_str(item, "tag_name", "");
+            if (!tag[0]) continue;
+            gh_release_summary_t *dst = &out[n++];
+            memset(dst, 0, sizeof(*dst));
+            snprintf(dst->tag_name, sizeof(dst->tag_name), "%s", tag);
+            const char *rname = json_get_str(item, "name", "");
+            snprintf(dst->name, sizeof(dst->name), "%s", rname[0] ? rname : tag);
+            snprintf(dst->published_at, sizeof(dst->published_at), "%s", json_get_str(item, "published_at", ""));
+            snprintf(dst->html_url, sizeof(dst->html_url), "%s", json_get_str(item, "html_url", ""));
+            dst->prerelease = json_get_bool(item, "prerelease", false);
+        }
+        json_free(arr);
+        if (out_count) *out_count = n;
+        return 0;
+    }
+    sb_free(&body);
+
+    /* Fallback to /releases HTML if rate-limited */
+    if (code == 403 || code == 429) {
+        if (base[0]) snprintf(url, sizeof(url), "%s/web/%s/%s/releases", base, owner, repo);
+        else snprintf(url, sizeof(url), "https://github.com/%s/%s/releases", owner, repo);
+        strbuf_t hbody;
+        sb_init(&hbody);
+        long code2 = 0;
+        if (http_get_text(settings, url, false, &code2, NULL, 0, &hbody, err, err_sz) == 0 && code2 == 200 && hbody.data) {
+            char needle[320];
+            snprintf(needle, sizeof(needle), "/%s/%s/releases/tag/", owner, repo);
+            const char *p = hbody.data;
+            int n = 0;
+            while ((p = strstr(p, needle)) != NULL && n < limit) {
+                char tag[128] = {0};
+                if (extract_tag_from_url(p, tag, sizeof(tag))) {
+                    bool dup = false;
+                    for (int k = 0; k < n; k++) {
+                        if (strcmp(out[k].tag_name, tag) == 0) { dup = true; break; }
+                    }
+                    if (!dup) {
+                        gh_release_summary_t *dst = &out[n++];
+                        memset(dst, 0, sizeof(*dst));
+                        snprintf(dst->tag_name, sizeof(dst->tag_name), "%s", tag);
+                        snprintf(dst->name, sizeof(dst->name), "%s", tag);
+                        snprintf(dst->html_url, sizeof(dst->html_url), "https://github.com/%s/%s/releases/tag/%s", owner, repo, tag);
+                    }
+                }
+                p += strlen(needle);
+            }
+            sb_free(&hbody);
+            if (out_count) *out_count = n;
+            return 0;
+        }
+        sb_free(&hbody);
+    }
+
+    if (err && err_sz && !err[0]) snprintf(err, err_sz, "GitHub API error (HTTP %ld) listing releases", code);
+    return -1;
+}
+
+int gh_fetch_release_by_tag(const app_settings_t *settings,
+                            const char *owner, const char *repo,
+                            const char *tag,
+                            gh_release_t *out, char *err, size_t err_sz) {
+    if (err && err_sz) err[0] = '\0';
+    if (!is_valid_tag(tag)) {
+        if (err && err_sz) snprintf(err, err_sz, "Invalid release tag");
+        return -1;
+    }
+
+    char base[256];
+    mock_github_base(base, sizeof(base));
+    char url[600];
+    if (base[0]) snprintf(url, sizeof(url), "%s/repos/%s/%s/releases/tags/%s", base, owner, repo, tag);
+    else snprintf(url, sizeof(url), "https://api.github.com/repos/%s/%s/releases/tags/%s", owner, repo, tag);
+
+    strbuf_t body;
+    sb_init(&body);
+    long code = 0;
+    if (http_get_text(settings, url, true, &code, NULL, 0, &body, err, err_sz) != 0) {
+        sb_free(&body);
+        return -1;
+    }
+    if (code == 200 && body.data) {
+        json_val_t *root = json_parse(body.data);
+        sb_free(&body);
+        if (!root || parse_release_json_obj(root, owner, repo, out) != 0) {
+            json_free(root);
+            if (err && err_sz) snprintf(err, err_sz, "Failed to parse GitHub release JSON");
+            return -1;
+        }
+        json_free(root);
+        log_msg("INFO", "Fetched %s/%s tag %s via API: %d .elf asset(s)", owner, repo, out->tag_name, out->elf_count);
+        return 0;
+    }
+    sb_free(&body);
+
+    if (code == 403 || code == 429) {
+        if (base[0]) snprintf(url, sizeof(url), "%s/web/%s/%s/releases/expanded_assets/%s", base, owner, repo, tag);
+        else snprintf(url, sizeof(url), "https://github.com/%s/%s/releases/expanded_assets/%s", owner, repo, tag);
+        strbuf_t abody;
+        sb_init(&abody);
+        long code2 = 0;
+        if (http_get_text(settings, url, false, &code2, NULL, 0, &abody, err, err_sz) == 0 && code2 == 200) {
+            memset(out, 0, sizeof(*out));
+            snprintf(out->owner, sizeof(out->owner), "%s", owner);
+            snprintf(out->repo, sizeof(out->repo), "%s", repo);
+            snprintf(out->full_name, sizeof(out->full_name), "%s/%s", owner, repo);
+            snprintf(out->tag_name, sizeof(out->tag_name), "%s", tag);
+            snprintf(out->release_name, sizeof(out->release_name), "%s", tag);
+            snprintf(out->html_url, sizeof(out->html_url), "https://github.com/%s/%s/releases/tag/%s", owner, repo, tag);
+            snprintf(out->body, sizeof(out->body), "Loaded via GitHub web fallback (API rate-limited).");
+            out->from_html_fallback = true;
+            char prefix[384];
+            snprintf(prefix, sizeof(prefix), "href=\"/%s/%s/releases/download/", owner, repo);
+            const char *p = abody.data ? abody.data : "";
+            while ((p = strstr(p, prefix)) != NULL && out->elf_count < MAX_ASSETS) {
+                p += 6;
+                const char *end = strchr(p, '"');
+                if (!end) break;
+                size_t plen = (size_t)(end - p);
+                if (plen > 0 && plen < 900) {
+                    char relpath[920];
+                    memcpy(relpath, p, plen);
+                    relpath[plen] = '\0';
+                    out->total_assets++;
+                    const char *slash = strrchr(relpath, '/');
+                    char fname[256];
+                    url_decode(slash ? slash + 1 : relpath, fname, sizeof(fname));
+                    if (str_ends_with_ci(fname, ".elf")) {
+                        bool dup = false;
+                        for (int k = 0; k < out->elf_count; k++)
+                            if (strcmp(out->elves[k].name, fname) == 0) { dup = true; break; }
+                        if (!dup) {
+                            gh_asset_t *dst = &out->elves[out->elf_count++];
+                            snprintf(dst->name, sizeof(dst->name), "%s", fname);
+                            snprintf(dst->download_url, sizeof(dst->download_url), "https://github.com%s", relpath);
+                        }
+                    }
+                }
+                p = end + 1;
+            }
+            sb_free(&abody);
+            return 0;
+        }
+        sb_free(&abody);
+    }
+
+    if (err && err_sz && !err[0]) snprintf(err, err_sz, "Release '%s' not found for %s/%s (HTTP %ld)", tag, owner, repo, code);
+    return -1;
+}

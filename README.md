@@ -5,7 +5,7 @@
 Run it on your PS5, open the mobile-friendly web UI from your phone, paste any GitHub repository URL, and install or update its latest `.elf` release straight into PS5 Payload Manager's folder layout. Slop ELF Updater itself is built with `ps5-payload-sdk` and publishes its own `payloads.json` so you can install and update it directly inside Payload Manager as a third-party source.
 
 - Source: https://github.com/DatLinuxGuy/slop-elf-updater
-- Current version: **1.0.8**
+- Current version: **1.0.9**
 
 ---
 
@@ -20,7 +20,10 @@ Run it on your PS5, open the mobile-friendly web UI from your phone, paste any G
 - **Update All.** Checks every saved repository and updates each installed payload to the matching variant. If a repository has several variants and none is installed, or the match is ambiguous, it is skipped with "Skipped (multiple variants — choose manually)" instead of guessing.
 - **Update notifications.** The web UI shows an update banner, and the PS5 shows on-screen notifications.
 - **My Repos.** Save repositories, check for updates, re-download an ELF, or remove an ELF. **Remove Repo always asks for confirmation**, even when no ELF is installed.
-- **Community tab.** A curated list of 14 payload repositories from `community.json`, with **View Release**, **GitHub**, and **Add to My Repos**. Refresh bypasses GitHub's short CDN cache, so edits to `community.json` show up immediately.
+- **Community tab.** A curated, alphabetically sorted list of payload repositories from `community.json`, with search, category and **Favourites** filter pills, pagination (`15`, `20`, `50`, `100`, `All`), optional `firmware` pills, star toggles, and live latest-version badges resolved without consuming your GitHub API rate limit. Refresh bypasses GitHub's short CDN cache, so edits to `community.json` show up immediately.
+- **Release picker & rollback.** Explore lets you choose from the last 5 releases of any repository to inspect or roll back to an older `.elf` in one tap.
+- **Favourites, version locking, What's new & Export/Import.** Star repositories to pin a **Favourites** section at the top of My Repos, lock individual repositories so **Update All** skips them, preview **"What's new"** release notes before updating, and export/import your repository list across multiple PS5s.
+- **Named PS5 process.** Sets its process name (`slopelfupdater.elf`) so it appears cleanly as a user daemon in PS5 Payload Manager's Active Processes instead of `payload.elf`.
 - **README viewer.** Opening **View Release** or **View** also loads that repository's README, rendered safely, so you can read what a payload does before downloading it.
 - **Self-Update.** Settings can check DatLinuxGuy/slop-elf-updater for a newer release, download it, or download it and restart into the new version.
 - **GitHub links.** The header, footer, Settings, release view, Community cards and My Repos cards link to the matching GitHub project.
@@ -36,7 +39,7 @@ Run it on your PS5, open the mobile-friendly web UI from your phone, paste any G
 2. Watch for the PS5 notification:
 
    ```
-   Slop ELF Updater v1.0.8
+   Slop ELF Updater v1.0.9
    Open http://<PS5-IP>:9095 on your phone
    ```
 
@@ -94,7 +97,7 @@ To add a developer repository, edit `community.json` and commit it to `main`:
 }
 ```
 
-`repo` is required and can be `owner/repo` or a GitHub URL. `name`, `author`, `description` and `category` are optional. Invalid entries are ignored.
+`repo` is required and can be `owner/repo` or a GitHub URL. `name`, `author`, `description`, `category`, and `firmware` (e.g. `"10.00-13.60"`) are optional. Entries are sorted alphabetically by `name` automatically, and invalid entries are ignored.
 
 A copy of `community.json` is built into the ELF and is shown if the online list cannot be loaded. **Settings → Community List URL** can point the tab at a different list.
 

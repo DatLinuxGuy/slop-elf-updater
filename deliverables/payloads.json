@@ -8,10 +8,10 @@
       "url": "https://github.com/DatLinuxGuy/slop-elf-updater/releases/latest/download/slop-elf-updater.elf",
       "source": "https://github.com/DatLinuxGuy/slop-elf-updater",
       "description": "Update PS5 ELF payloads from GitHub repos that don't publish a Payload Manager JSON feed (like FG NG), right from a browser.",
-      "version": "v1.0.8",
+      "version": "v1.0.9",
       "last_update": "2027-01-01",
       "category": "Utilities",
-      "checksum": "8f506c9b1bad60c3272591446ee11f730abe456070371acdbcb9cb5681f27ed6",
+      "checksum": "e69b3fc20ff4e1e100e69a201b84b5aec0e2ae267c0ac71ac4ffb6c6816069df",
       "author": "DatLinuxGuy",
       "details_url": "https://raw.githubusercontent.com/DatLinuxGuy/slop-elf-updater/main/README.md"
     }

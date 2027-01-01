@@ -20,7 +20,7 @@ await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
 await waitFor("document.getElementById('hdrSub') && document.getElementById('hdrSub').textContent.includes('http')");
-assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.8');
+assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.9');
 const post=async(p,d)=>{const r=await fetch(base+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d||{})});const j=await r.json();assert.equal(r.status,200,JSON.stringify(j));return j;};
 const install=async(repo,index=0)=>{const rel=await api('/api/github/release?url='+encodeURIComponent(repo));const a=rel.elves[index];return post('/api/install',{repo,asset_url:a.download_url,asset_name:a.name,tag:rel.tag_name,replace_old:true,save_repo:true});};
 const repoClick=async(repo,selector)=>ev('(()=>{const c=Array.from(document.querySelectorAll("#reposList .list-item")).find(c=>Array.from(c.querySelectorAll(".meta")).some(m=>m.textContent==='+JSON.stringify(repo)+'));if(!c)throw new Error("missing repo");const b=c.querySelector('+JSON.stringify(selector)+');if(!b)throw new Error("missing button");b.click();})()');

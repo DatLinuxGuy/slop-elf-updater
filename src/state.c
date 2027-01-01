@@ -49,6 +49,7 @@ void state_init(app_ctx_t *ctx, const char *data_dir, const char *payload_dir_ov
     ctx->settings.insecure_tls = false;
     ctx->settings.elfldr_port = DEFAULT_ELFLDR_PORT;
     ctx->repo_count = 0;
+    ctx->favorite_count = 0;
     ctx->settings.payload_dir_custom = (payload_dir_override && *payload_dir_override) ? true : false;
 #ifndef __PROSPERO__
     if (!(payload_dir_override && *payload_dir_override)) {
@@ -115,7 +116,26 @@ void state_init(app_ctx_t *ctx, const char *data_dir, const char *payload_dir_ov
             snprintf(r->latest_tag, sizeof(r->latest_tag), "%s", json_get_str(item, "latest_tag", ""));
             r->latest_checked_at = (time_t)json_get_i64(item, "latest_checked_at", 0);
             r->has_update = json_get_bool(item, "has_update", false);
+            r->favorite = json_get_bool(item, "favorite", false);
+            r->locked = json_get_bool(item, "locked", false);
+            snprintf(r->latest_notes, sizeof(r->latest_notes), "%s", json_get_str(item, "latest_notes", ""));
+            snprintf(r->latest_url, sizeof(r->latest_url), "%s", json_get_str(item, "latest_url", ""));
         }
+    }
+
+    const json_val_t *favs = json_obj_get(root, "favorites");
+    if (favs && favs->type == JSON_ARRAY) {
+        for (size_t i = 0; i < favs->u.arr.len; i++) {
+            const json_val_t *v = favs->u.arr.items[i];
+            if (v && v->type == JSON_STRING && v->u.str[0])
+                state_set_favorite_locked(ctx, v->u.str, true);
+        }
+    }
+    for (int i = 0; i < ctx->repo_count; i++) {
+        if (ctx->repos[i].favorite)
+            state_set_favorite_locked(ctx, ctx->repos[i].full_name, true);
+        else if (state_is_favorite_locked(ctx, ctx->repos[i].full_name))
+            ctx->repos[i].favorite = true;
     }
 
     int schema = (int)json_get_i64(root, "state_schema", 0);
@@ -209,10 +229,19 @@ int state_save_locked(const app_ctx_t *ctx) {
         sb_puts(&sb, "      \"asset_families\": "); sb_append_json_str(&sb, r->asset_families); sb_puts(&sb, ",\n");
         sb_puts(&sb, "      \"latest_tag\": "); sb_append_json_str(&sb, r->latest_tag); sb_puts(&sb, ",\n");
         sb_printf(&sb, "      \"latest_checked_at\": %lld,\n", (long long)r->latest_checked_at);
-        sb_printf(&sb, "      \"has_update\": %s\n", r->has_update ? "true" : "false");
+        sb_printf(&sb, "      \"has_update\": %s,\n", r->has_update ? "true" : "false");
+        sb_printf(&sb, "      \"favorite\": %s,\n", r->favorite ? "true" : "false");
+        sb_printf(&sb, "      \"locked\": %s,\n", r->locked ? "true" : "false");
+        sb_puts(&sb, "      \"latest_notes\": "); sb_append_json_str(&sb, r->latest_notes); sb_puts(&sb, ",\n");
+        sb_puts(&sb, "      \"latest_url\": "); sb_append_json_str(&sb, r->latest_url); sb_puts(&sb, "\n");
         sb_printf(&sb, "    }%s\n", (i + 1 < ctx->repo_count) ? "," : "");
     }
-    sb_puts(&sb, "  ]\n}\n");
+    sb_puts(&sb, "  ],\n  \"favorites\": [");
+    for (int i = 0; i < ctx->favorite_count; i++) {
+        if (i > 0) sb_puts(&sb, ", ");
+        sb_append_json_str(&sb, ctx->favorites[i]);
+    }
+    sb_puts(&sb, "]\n}\n");
 
     char tmp[640];
     snprintf(tmp, sizeof(tmp), "%s.tmp", ctx->state_path);
@@ -253,6 +282,7 @@ int state_upsert_repo_locked(app_ctx_t *ctx, const char *full_name,
     snprintf(r->full_name, sizeof(r->full_name), "%s", full_name);
     snprintf(r->url, sizeof(r->url), "https://github.com/%s", full_name);
     snprintf(r->label, sizeof(r->label), "%s", (label && *label) ? label : full_name);
+    r->favorite = state_is_favorite_locked(ctx, full_name);
     if (out_ptr) *out_ptr = r;
     return 0;
 }
@@ -276,4 +306,44 @@ int state_count_updates_locked(const app_ctx_t *ctx) {
         if (ctx->repos[i].has_update) n++;
     }
     return n;
+}
+
+
+bool state_is_favorite_locked(const app_ctx_t *ctx, const char *full_name) {
+    if (!full_name || !*full_name) return false;
+    for (int i = 0; i < ctx->favorite_count; i++) {
+        if (strcasecmp(ctx->favorites[i], full_name) == 0) return true;
+    }
+    return false;
+}
+
+bool state_set_favorite_locked(app_ctx_t *ctx, const char *full_name, bool fav) {
+    if (!full_name || !*full_name) return false;
+    for (int i = 0; i < ctx->repo_count; i++) {
+        if (strcasecmp(ctx->repos[i].full_name, full_name) == 0) {
+            ctx->repos[i].favorite = fav;
+        }
+    }
+    int idx = -1;
+    for (int i = 0; i < ctx->favorite_count; i++) {
+        if (strcasecmp(ctx->favorites[i], full_name) == 0) { idx = i; break; }
+    }
+    if (fav) {
+        if (idx >= 0) return true;
+        if (ctx->favorite_count >= MAX_FAVORITES) return false;
+        snprintf(ctx->favorites[ctx->favorite_count++], sizeof(ctx->favorites[0]), "%s", full_name);
+        return true;
+    } else {
+        if (idx < 0) return true;
+        for (int j = idx; j + 1 < ctx->favorite_count; j++) {
+            memmove(ctx->favorites[j], ctx->favorites[j + 1], sizeof(ctx->favorites[0]));
+        }
+        ctx->favorite_count--;
+        return true;
+    }
+}
+
+void state_clear_favorites_locked(app_ctx_t *ctx) {
+    ctx->favorite_count = 0;
+    for (int i = 0; i < ctx->repo_count; i++) ctx->repos[i].favorite = false;
 }

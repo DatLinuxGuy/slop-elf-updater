@@ -25,7 +25,7 @@ await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
 await waitFor("document.getElementById('hdrSub') && document.getElementById('hdrSub').textContent.includes('http')");
-assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.8');
+assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.9');
 assert.equal(await ev("document.querySelector('header h1').textContent"),'Slop ELF Updater');
 
 // Repo without an installed ELF.
@@ -52,7 +52,7 @@ await repoClick('owner/noelf','[data-action=remove-repo]');
 await repoClick('owner/noelf','[data-confirm=confirm-remove-repo]');
 await waitFor("document.querySelectorAll('#reposList [data-action=remove-repo]').length===2");
 assert.deepEqual(await names(),['owner/withelf','swordpdf/ps5-fgng']);
-console.log('[PASS] Chrome v1.0.8: removing a repo without an ELF requires Confirm Remove, and Cancel keeps it');
+console.log('[PASS] Chrome v1.0.9: removing a repo without an ELF requires Confirm Remove, and Cancel keeps it');
 
 const elfFiles=()=>fs.readdirSync(pm,{recursive:true}).filter(f=>String(f).endsWith('.elf'));
 const elfBefore=elfFiles();
@@ -71,12 +71,12 @@ await repoClick('owner/withelf','[data-confirm=remove-repo-only]');
 await waitFor("document.querySelectorAll('#reposList [data-action=remove-repo]').length===1");
 assert.deepEqual(await names(),['swordpdf/ps5-fgng']);
 assert.deepEqual(elfFiles(),elfBefore);
-console.log('[PASS] Chrome v1.0.8: removing a repo with an ELF requires confirmation and never deletes on one tap');
+console.log('[PASS] Chrome v1.0.9: removing a repo with an ELF requires confirmation and never deletes on one tap');
 
 // Community tab.
 await click('#nav-community');
 await waitFor("document.querySelectorAll('#communityList .community-item').length===2");
-let cards=await ev("Array.from(document.querySelectorAll('#communityList .community-item')).map(c=>({repo:c.dataset.repo,text:c.textContent,buttons:Array.from(c.querySelectorAll('button')).map(b=>b.textContent+(b.disabled?' (disabled)':''))}))");
+let cards=await ev("Array.from(document.querySelectorAll('#communityList .community-item')).map(c=>({repo:c.dataset.repo,text:c.textContent,buttons:Array.from(c.querySelectorAll('button:not(.star-btn)')).map(b=>b.textContent+(b.disabled?' (disabled)':''))}))");
 assert.equal(cards[0].repo,'Swordpdf/ps5-fgng');
 assert(cards[0].text.includes('FG NG')&&cards[0].text.includes('by Swordpdf')&&cards[0].text.includes('Graphics'),cards[0].text);
 assert.deepEqual(cards[0].buttons,['View Release','Already in My Repos (disabled)'],'default FG NG preset is already saved');
@@ -98,6 +98,6 @@ await waitFor("document.getElementById('tab-explore').classList.contains('active
 assert.equal(await ev("document.getElementById('repoInput').value"),'https://github.com/Swordpdf/ps5-fgng');
 assert.equal(await ev("document.documentElement.scrollWidth<=window.innerWidth"),true,'horizontal overflow');
 assert.deepEqual(errors,[]);
-console.log('[PASS] Chrome v1.0.8: Community tab lists repos, adds to My Repos, shows Already in My Repos, and View Release opens Explore');
+console.log('[PASS] Chrome v1.0.9: Community tab lists repos, adds to My Repos, shows Already in My Repos, and View Release opens Explore');
 }
 main().then(()=>{ws.close();chrome.kill();process.exit(0);},e=>{console.error(e);try{ws.close();}catch{}chrome&&chrome.kill();process.exit(1);});

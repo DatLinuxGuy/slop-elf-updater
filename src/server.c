@@ -246,6 +246,23 @@ static int count_disk_updates(const app_ctx_t *ctx) {
     return n;
 }
 
+static void copy_release_notes(char *dst, size_t dst_sz, const char *src) {
+    if (!dst || !dst_sz) return;
+    dst[0] = '\0';
+    if (!src || !*src) return;
+    while (*src == ' ' || *src == '\t' || *src == '\r' || *src == '\n') src++;
+    size_t len = strlen(src);
+    if (len < dst_sz) {
+        memcpy(dst, src, len + 1);
+        return;
+    }
+    size_t cut = dst_sz > 4 ? dst_sz - 4 : dst_sz - 1;
+    while (cut > 0 && ((unsigned char)src[cut] & 0xc0) == 0x80) cut--;
+    memcpy(dst, src, cut);
+    if (dst_sz > 4) memcpy(dst + cut, "...", 4);
+    else dst[cut] = '\0';
+}
+
 static void append_repo_from_disk(strbuf_t *sb, const tracked_repo_t *r, const disk_list_t *list) {
     const disk_file_t *f = best_repo_match(list, r);
     sb_puts(sb, "{");
@@ -260,6 +277,10 @@ static void append_repo_from_disk(strbuf_t *sb, const tracked_repo_t *r, const d
     sb_printf(sb, ",\"latest_checked_at\":%lld", (long long)r->latest_checked_at);
     sb_printf(sb, ",\"installed\":%s", f ? "true" : "false");
     sb_printf(sb, ",\"has_update\":%s", repo_update_available(list, r) ? "true" : "false");
+    sb_printf(sb, ",\"favorite\":%s", r->favorite ? "true" : "false");
+    sb_printf(sb, ",\"locked\":%s", r->locked ? "true" : "false");
+    kv(sb, "latest_notes", r->latest_notes);
+    kv(sb, "latest_url", r->latest_url);
     sb_puts(sb, ",\"disk_files\":[");
     bool first = true;
     if (list) {
@@ -529,25 +550,35 @@ static void handle_api_github_release(int fd, app_ctx_t *ctx, const char *query)
         send_json_error(fd, 500, "Internal Server Error", "Out of memory");
         return;
     }
+    char tag_param[128] = {0};
+    get_query_param(query, "tag", tag_param, sizeof(tag_param));
+
     char err[512] = {0};
-    if (gh_fetch_latest_release(&settings_copy, owner, repo, rel, err, sizeof(err)) != 0) {
+    int rc = tag_param[0]
+        ? gh_fetch_release_by_tag(&settings_copy, owner, repo, tag_param, rel, err, sizeof(err))
+        : gh_fetch_latest_release(&settings_copy, owner, repo, rel, err, sizeof(err));
+    if (rc != 0) {
         send_json_error(fd, 502, "Bad Gateway", err[0] ? err : "Failed to fetch GitHub release");
         free(rel);
         return;
     }
 
-    /* Update cached latest_tag if this repo is already tracked */
+    /* Update cached latest_tag/notes if fetching latest for a tracked repo */
     state_lock();
-    for (int i = 0; i < ctx->repo_count; i++) {
-        if (strcasecmp(ctx->repos[i].full_name, rel->full_name) == 0) {
-            snprintf(ctx->repos[i].latest_tag, sizeof(ctx->repos[i].latest_tag), "%s", rel->tag_name);
-            cache_release_families(&ctx->repos[i], rel);
-            ctx->repos[i].latest_checked_at = time(NULL);
-            ctx->repos[i].has_update = (ctx->repos[i].installed_tag[0] != '\0' &&
-                                        rel->tag_name[0] != '\0' &&
-                                        strcmp(ctx->repos[i].installed_tag, rel->tag_name) != 0);
-            state_save_locked(ctx);
-            break;
+    if (!tag_param[0]) {
+        for (int i = 0; i < ctx->repo_count; i++) {
+            if (strcasecmp(ctx->repos[i].full_name, rel->full_name) == 0) {
+                snprintf(ctx->repos[i].latest_tag, sizeof(ctx->repos[i].latest_tag), "%s", rel->tag_name);
+                copy_release_notes(ctx->repos[i].latest_notes, sizeof(ctx->repos[i].latest_notes), rel->body);
+                snprintf(ctx->repos[i].latest_url, sizeof(ctx->repos[i].latest_url), "%s", rel->html_url);
+                cache_release_families(&ctx->repos[i], rel);
+                ctx->repos[i].latest_checked_at = time(NULL);
+                ctx->repos[i].has_update = (ctx->repos[i].installed_tag[0] != '\0' &&
+                                            rel->tag_name[0] != '\0' &&
+                                            strcmp(ctx->repos[i].installed_tag, rel->tag_name) != 0);
+                state_save_locked(ctx);
+                break;
+            }
         }
     }
 
@@ -558,6 +589,271 @@ static void handle_api_github_release(int fd, app_ctx_t *ctx, const char *query)
     send_json(fd, 200, "OK", &sb);
     sb_free(&sb);
     free(rel);
+}
+
+
+static void handle_api_github_releases(int fd, app_ctx_t *ctx, const char *query) {
+    char url_param[512] = {0};
+    if (!get_query_param(query, "url", url_param, sizeof(url_param)) || !url_param[0]) {
+        send_json_error(fd, 400, "Bad Request", "Missing 'url' query parameter");
+        return;
+    }
+    char owner[128], repo[128];
+    if (!parse_github_repo(url_param, owner, sizeof(owner), repo, sizeof(repo))) {
+        send_json_error(fd, 400, "Bad Request", "Invalid GitHub repository URL");
+        return;
+    }
+    char lim_param[16] = {0};
+    int limit = 5;
+    if (get_query_param(query, "limit", lim_param, sizeof(lim_param)) && lim_param[0]) {
+        int v = atoi(lim_param);
+        if (v >= 1 && v <= MAX_RELEASES_LIST) limit = v;
+    }
+
+    state_lock();
+    app_settings_t settings_copy = ctx->settings;
+    state_unlock();
+
+    gh_release_summary_t *list = (gh_release_summary_t *)calloc(MAX_RELEASES_LIST, sizeof(*list));
+    if (!list) {
+        send_json_error(fd, 500, "Internal Server Error", "Out of memory");
+        return;
+    }
+    int count = 0;
+    char err[512] = {0};
+    if (gh_fetch_releases_list(&settings_copy, owner, repo, limit, list, &count, err, sizeof(err)) != 0) {
+        send_json_error(fd, 502, "Bad Gateway", err[0] ? err : "Failed to fetch releases list");
+        free(list);
+        return;
+    }
+
+    char full[260];
+    snprintf(full, sizeof(full), "%s/%s", owner, repo);
+    strbuf_t sb;
+    sb_init(&sb);
+    sb_puts(&sb, "{\"ok\":true");
+    kv(&sb, "repo", full);
+    sb_puts(&sb, ",\"releases\":[");
+    for (int i = 0; i < count; i++) {
+        if (i > 0) sb_puts(&sb, ",");
+        sb_puts(&sb, "{\"tag_name\":");
+        sb_append_json_str(&sb, list[i].tag_name);
+        kv(&sb, "name", list[i].name);
+        kv(&sb, "published_at", list[i].published_at);
+        kv(&sb, "html_url", list[i].html_url);
+        sb_printf(&sb, ",\"prerelease\":%s,\"is_latest\":%s}",
+                  list[i].prerelease ? "true" : "false", i == 0 ? "true" : "false");
+    }
+    sb_puts(&sb, "]}");
+    free(list);
+    send_json(fd, 200, "OK", &sb);
+    sb_free(&sb);
+}
+
+static void handle_api_favorites_post(int fd, app_ctx_t *ctx, const char *body) {
+    json_val_t *req = json_parse(body);
+    if (!req || req->type != JSON_OBJECT) {
+        json_free(req);
+        send_json_error(fd, 400, "Bad Request", "Invalid JSON body");
+        return;
+    }
+    const char *repo_in = json_get_str(req, "repo", "");
+    if (!repo_in[0]) repo_in = json_get_str(req, "url", "");
+    char owner[128], repo[128], full[260];
+    if (!parse_github_repo(repo_in, owner, sizeof(owner), repo, sizeof(repo))) {
+        json_free(req);
+        send_json_error(fd, 400, "Bad Request", "Invalid GitHub repository");
+        return;
+    }
+    snprintf(full, sizeof(full), "%s/%s", owner, repo);
+
+    const json_val_t *fv = json_obj_get(req, "favorite");
+    state_lock();
+    bool target = (fv && fv->type == JSON_BOOL) ? fv->u.b : !state_is_favorite_locked(ctx, full);
+    bool ok = state_set_favorite_locked(ctx, full, target);
+    int saved = ok ? state_save_locked(ctx) : -1;
+    state_unlock();
+    json_free(req);
+
+    if (!ok || saved != 0) {
+        send_json_error(fd, 500, "Internal Server Error", "Could not save favourite state");
+        return;
+    }
+    strbuf_t sb;
+    sb_init(&sb);
+    sb_puts(&sb, "{\"ok\":true");
+    kv(&sb, "repo", full);
+    sb_printf(&sb, ",\"favorite\":%s}", target ? "true" : "false");
+    send_json(fd, 200, "OK", &sb);
+    sb_free(&sb);
+}
+
+static void handle_api_repos_lock_post(int fd, app_ctx_t *ctx, const char *body) {
+    json_val_t *req = json_parse(body);
+    if (!req || req->type != JSON_OBJECT) {
+        json_free(req);
+        send_json_error(fd, 400, "Bad Request", "Invalid JSON body");
+        return;
+    }
+    const char *repo_in = json_get_str(req, "repo", "");
+    if (!repo_in[0]) repo_in = json_get_str(req, "url", "");
+    char owner[128], repo[128], full[260];
+    if (!parse_github_repo(repo_in, owner, sizeof(owner), repo, sizeof(repo))) {
+        json_free(req);
+        send_json_error(fd, 400, "Bad Request", "Invalid GitHub repository");
+        return;
+    }
+    snprintf(full, sizeof(full), "%s/%s", owner, repo);
+
+    const json_val_t *lv = json_obj_get(req, "locked");
+    state_lock();
+    tracked_repo_t *tr = NULL;
+    for (int i = 0; i < ctx->repo_count; i++) {
+        if (strcasecmp(ctx->repos[i].full_name, full) == 0) { tr = &ctx->repos[i]; break; }
+    }
+    if (!tr) {
+        state_unlock();
+        json_free(req);
+        send_json_error(fd, 404, "Not Found", "Repository is not in My Repos");
+        return;
+    }
+    bool target = (lv && lv->type == JSON_BOOL) ? lv->u.b : !tr->locked;
+    tr->locked = target;
+    int saved = state_save_locked(ctx);
+    state_unlock();
+    json_free(req);
+
+    if (saved != 0) {
+        send_json_error(fd, 500, "Internal Server Error", "Could not save lock state");
+        return;
+    }
+    strbuf_t sb;
+    sb_init(&sb);
+    sb_puts(&sb, "{\"ok\":true");
+    kv(&sb, "repo", full);
+    sb_printf(&sb, ",\"locked\":%s}", target ? "true" : "false");
+    send_json(fd, 200, "OK", &sb);
+    sb_free(&sb);
+}
+
+static void handle_api_repos_export(int fd, app_ctx_t *ctx) {
+    char now[64];
+    iso_now(now, sizeof(now));
+    strbuf_t sb;
+    sb_init(&sb);
+    sb_puts(&sb, "{\n  \"format\": \"slop-elf-updater-repos\",\n  \"version\": 1,\n");
+    sb_puts(&sb, "  \"exported_at\": "); sb_append_json_str(&sb, now); sb_puts(&sb, ",\n");
+    sb_puts(&sb, "  \"repos\": [\n");
+    state_lock();
+    for (int i = 0; i < ctx->repo_count; i++) {
+        const tracked_repo_t *r = &ctx->repos[i];
+        sb_puts(&sb, "    {\n      \"repo\": "); sb_append_json_str(&sb, r->full_name); sb_puts(&sb, ",\n");
+        sb_puts(&sb, "      \"label\": "); sb_append_json_str(&sb, r->label); sb_puts(&sb, ",\n");
+        sb_printf(&sb, "      \"favorite\": %s,\n", r->favorite ? "true" : "false");
+        sb_printf(&sb, "      \"locked\": %s\n", r->locked ? "true" : "false");
+        sb_printf(&sb, "    }%s\n", (i + 1 < ctx->repo_count) ? "," : "");
+    }
+    sb_puts(&sb, "  ],\n  \"favorites\": [");
+    for (int i = 0; i < ctx->favorite_count; i++) {
+        if (i > 0) sb_puts(&sb, ", ");
+        sb_append_json_str(&sb, ctx->favorites[i]);
+    }
+    state_unlock();
+    sb_puts(&sb, "]\n}\n");
+
+    char hdr[512];
+    int hlen = snprintf(hdr, sizeof(hdr),
+        "HTTP/1.1 200 OK\r\n"
+        "Content-Type: application/json; charset=utf-8\r\n"
+        "Content-Disposition: attachment; filename=\"slop-elf-updater-repos.json\"\r\n"
+        "Content-Length: %zu\r\n"
+        "Cache-Control: no-store\r\n"
+        "Connection: close\r\n\r\n",
+        sb.len);
+    send_all(fd, hdr, (size_t)hlen);
+    if (sb.data && sb.len) send_all(fd, sb.data, sb.len);
+    sb_free(&sb);
+}
+
+static void handle_api_repos_import(int fd, app_ctx_t *ctx, const char *body) {
+    json_val_t *req = json_parse(body);
+    if (!req || req->type != JSON_OBJECT) {
+        json_free(req);
+        send_json_error(fd, 400, "Bad Request", "Invalid JSON body");
+        return;
+    }
+    const char *mode = json_get_str(req, "mode", "merge");
+    bool replace = strcasecmp(mode, "replace") == 0;
+    const json_val_t *repos = json_obj_get(req, "repos");
+    const json_val_t *favs = json_obj_get(req, "favorites");
+    if ((!repos || repos->type != JSON_ARRAY) && (!favs || favs->type != JSON_ARRAY)) {
+        json_free(req);
+        send_json_error(fd, 400, "Bad Request", "Import JSON must include a 'repos' or 'favorites' array");
+        return;
+    }
+
+    int imported = 0;
+    state_lock();
+    if (replace) {
+        ctx->repo_count = 0;
+        state_clear_favorites_locked(ctx);
+    }
+    if (repos && repos->type == JSON_ARRAY) {
+        for (size_t i = 0; i < repos->u.arr.len; i++) {
+            const json_val_t *item = repos->u.arr.items[i];
+            const char *repo_in = NULL;
+            const char *label = "";
+            bool fav = false, locked = false;
+            bool has_fav = false, has_locked = false;
+            if (item && item->type == JSON_STRING) {
+                repo_in = item->u.str;
+            } else if (item && item->type == JSON_OBJECT) {
+                repo_in = json_get_str(item, "repo", "");
+                if (!repo_in[0]) repo_in = json_get_str(item, "full_name", "");
+                if (!repo_in[0]) repo_in = json_get_str(item, "url", "");
+                label = json_get_str(item, "label", "");
+                const json_val_t *fv = json_obj_get(item, "favorite");
+                if (fv && fv->type == JSON_BOOL) { has_fav = true; fav = fv->u.b; }
+                const json_val_t *lv = json_obj_get(item, "locked");
+                if (lv && lv->type == JSON_BOOL) { has_locked = true; locked = lv->u.b; }
+            }
+            char owner[128], rname[128], full[260];
+            if (!repo_in || !parse_github_repo(repo_in, owner, sizeof(owner), rname, sizeof(rname))) continue;
+            snprintf(full, sizeof(full), "%s/%s", owner, rname);
+            tracked_repo_t *tr = NULL;
+            if (state_upsert_repo_locked(ctx, full, *label ? label : full, &tr) == 0 && tr) {
+                if (has_fav) state_set_favorite_locked(ctx, full, fav);
+                if (has_locked) tr->locked = locked;
+                imported++;
+            }
+        }
+    }
+    if (favs && favs->type == JSON_ARRAY) {
+        for (size_t i = 0; i < favs->u.arr.len; i++) {
+            const json_val_t *v = favs->u.arr.items[i];
+            if (!v || v->type != JSON_STRING) continue;
+            char owner[128], rname[128], full[260];
+            if (!parse_github_repo(v->u.str, owner, sizeof(owner), rname, sizeof(rname))) continue;
+            snprintf(full, sizeof(full), "%s/%s", owner, rname);
+            state_set_favorite_locked(ctx, full, true);
+        }
+    }
+    int total = ctx->repo_count;
+    int fav_count = ctx->favorite_count;
+    int saved = state_save_locked(ctx);
+    state_unlock();
+    json_free(req);
+
+    if (saved != 0) {
+        send_json_error(fd, 500, "Internal Server Error", "Could not save imported repositories");
+        return;
+    }
+    strbuf_t sb;
+    sb_init(&sb);
+    sb_printf(&sb, "{\"ok\":true,\"imported\":%d,\"total\":%d,\"favorites\":%d,\"mode\":\"%s\"}",
+              imported, total, fav_count, replace ? "replace" : "merge");
+    send_json(fd, 200, "OK", &sb);
+    sb_free(&sb);
 }
 
 static bool families_equal(const char *a, const char *b) {
@@ -1144,6 +1440,8 @@ static void handle_api_check_updates(int fd, app_ctx_t *ctx, const char *body) {
             for (int k = 0; k < ctx->repo_count; k++) {
                 if (strcasecmp(ctx->repos[k].full_name, snap[i].full_name) == 0) {
                     snprintf(ctx->repos[k].latest_tag, sizeof(ctx->repos[k].latest_tag), "%s", rel->tag_name);
+                    copy_release_notes(ctx->repos[k].latest_notes, sizeof(ctx->repos[k].latest_notes), rel->body);
+                    snprintf(ctx->repos[k].latest_url, sizeof(ctx->repos[k].latest_url), "%s", rel->html_url);
                     cache_release_families(&ctx->repos[k], rel);
                     ctx->repos[k].latest_checked_at = time(NULL);
                     ctx->repos[k].has_update = (ctx->repos[k].installed_tag[0] != '\0' &&
@@ -1669,6 +1967,16 @@ static void handle_connection(int fd, app_ctx_t *ctx, int slot) {
             handle_api_status(fd, ctx);
         } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/github/release") == 0) {
             handle_api_github_release(fd, ctx, query);
+        } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/github/releases") == 0) {
+            handle_api_github_releases(fd, ctx, query);
+        } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/favorites") == 0) {
+            handle_api_favorites_post(fd, ctx, body);
+        } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/repos/lock") == 0) {
+            handle_api_repos_lock_post(fd, ctx, body);
+        } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/repos/export") == 0) {
+            handle_api_repos_export(fd, ctx);
+        } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/repos/import") == 0) {
+            handle_api_repos_import(fd, ctx, body);
         } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/install") == 0) {
             pthread_mutex_lock(&g_files_mu);
             handle_api_install(fd, ctx, body);
@@ -1705,6 +2013,8 @@ static void handle_connection(int fd, app_ctx_t *ctx, int slot) {
             handle_api_github_readme(fd, ctx, query);
         } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/community") == 0) {
             handle_api_community(fd, ctx);
+        } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/community/versions") == 0) {
+            handle_api_community_versions(fd, ctx, query);
         } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/update-all") == 0) {
             handle_api_update_all(fd, ctx);
         } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/check-updates") == 0) {

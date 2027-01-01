@@ -82,6 +82,7 @@ test: test-js
 	python3 tests/test_v105.py ./$(TARGET_HOST)
 	python3 tests/test_v106.py ./$(TARGET_HOST)
 	python3 tests/test_v107.py ./$(TARGET_HOST)
+	python3 tests/test_v109.py ./$(TARGET_HOST)
 	node tests/test_ui.js
 	python3 tests/run_sanitize.py
 	python3 tests/run_tests.py ./$(TARGET_HOST)

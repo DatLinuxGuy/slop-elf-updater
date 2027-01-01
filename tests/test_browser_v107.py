@@ -10,7 +10,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="ps5_browser107_")
     mock = http.server.ThreadingHTTPServer(("127.0.0.1", 0), u.Mock)
     mock.hits = []
-    mock.self_tag = "v1.0.9"
+    mock.self_tag = "v1.0.10"
     threading.Thread(target=mock.serve_forever, daemon=True).start()
     env = u.t.Env(tmp, mock)
     original = u.t.subprocess.Popen

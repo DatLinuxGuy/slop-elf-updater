@@ -4,6 +4,9 @@
 #include <openssl/rand.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef __PROSPERO__
+#include <sys/syscall.h>
+#endif
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +20,13 @@ static void on_signal(int sig) {
 }
 
 int main(int argc, char **argv) {
+#ifdef __PROSPERO__
+    /* PS5 Payload Manager reads kinfo_proc.ki_comm (COMMLEN = 19 chars + NUL)
+     * and checks for a ".elf" suffix in is_user_daemon(). "slop_elf_updater.elf"
+     * is 20 chars and would truncate to "slop_elf_updater.el", losing ".elf".
+     * "slopelfupdater.elf" (18 chars) fits ki_comm cleanly and keeps ".elf". */
+    syscall(SYS_thr_set_name, -1, "slopelfupdater.elf");
+#endif
     signal(SIGPIPE, SIG_IGN);
     memset(&g_ctx, 0, sizeof(g_ctx));
     g_ctx.listen_fd = -1;

@@ -257,11 +257,15 @@ static void handle_api_update_all(int fd, app_ctx_t *ctx) {
         char owner[128], repo[128], err[512] = {0};
 
         state_lock();
-        bool still_saved = find_repo_locked(ctx, snap[i].full_name) != NULL;
+        tracked_repo_t *pre = find_repo_locked(ctx, snap[i].full_name);
+        bool still_saved = pre != NULL;
+        bool is_locked = pre != NULL && pre->locked;
         state_unlock();
 
         if (!still_saved) {
             add_update_result(rr, &total, "skipped", "", "", "", "", "Skipped (repository was removed)");
+        } else if (is_locked) {
+            add_update_result(rr, &total, "skipped", "", "", "", "", "Skipped (version locked)");
         } else if (!parse_github_repo(snap[i].full_name, owner, sizeof(owner), repo, sizeof(repo))) {
             add_update_result(rr, &total, "failed", "", "", "", "", "Invalid repository name");
         } else if (gh_fetch_latest_release(&settings, owner, repo, rel, err, sizeof(err)) != 0) {
@@ -275,6 +279,8 @@ static void handle_api_update_all(int fd, app_ctx_t *ctx) {
             if (tr) {
                 cache_release_families(tr, rel);
                 snprintf(tr->latest_tag, sizeof(tr->latest_tag), "%s", rel->tag_name);
+                copy_release_notes(tr->latest_notes, sizeof(tr->latest_notes), rel->body);
+                snprintf(tr->latest_url, sizeof(tr->latest_url), "%s", rel->html_url);
                 tr->latest_checked_at = time(NULL);
                 *current = *tr;
             }

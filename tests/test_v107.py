@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1.0.8: cache-busting Community refresh, README endpoint, self-update, community list."""
+"""v1.0.9: cache-busting Community refresh, README endpoint, self-update, community list."""
 import http.server
 import json
 import os
@@ -128,14 +128,16 @@ def main():
 
     community = json.load(open(os.path.join(ROOT, "community.json")))
     names = [r["repo"] for r in community["repos"]]
-    expected = [
+    expected = {
         "Swordpdf/ps5-fgng", "MiladRTX/Breeze", "EchoStretch/kstuff-ng", "EchoStretch/kstuff",
         "Pharaoh2k/ps5debug-NG", "ps5-payload-dev/ftpsrv", "ps5-payload-dev/websrv",
         "ps5-payload-dev/elfldr", "ps5-payload-dev/klogsrv", "barisyild/airpsx",
         "ps5-payload-dev/shsrv", "ps5-payload-dev/gdbsrv", "SHARKSIT/RunGames-NG",
         "MasterShivnath007/ytps5-sponsorblock",
-    ]
-    assert names == expected, names
+    }
+    assert set(names) == expected and len(names) == len(expected), names
+    display_names = [r["name"] for r in community["repos"]]
+    assert display_names == sorted(display_names, key=lambda x: x.lower()), display_names
     embedded = open(os.path.join(ROOT, "src", "community_json.h")).read()
     raw = open(os.path.join(ROOT, "community.json"), "rb").read()
     # Regenerated header must contain every byte of community.json.
@@ -147,7 +149,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="ps5_v107_")
     mock = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)
     mock.hits = []
-    mock.self_tag = "v1.0.9"
+    mock.self_tag = "v1.0.10"
     threading.Thread(target=mock.serve_forever, daemon=True).start()
     env = t.Env(tmp, mock)
     original = t.subprocess.Popen
@@ -181,8 +183,8 @@ def main():
         t.passed("README endpoint returns markdown, falls back when the API is limited, and rejects invalid repos")
 
         check = env.call("GET", "/api/self-update/check")
-        assert check["current_version"] == "1.0.8", check
-        assert check["latest_version"] == "v1.0.9" and check["update_available"] is True, check
+        assert check["current_version"] == "1.0.9", check
+        assert check["latest_version"] == "v1.0.10" and check["update_available"] is True, check
         assert check["asset_name"] == "slop-elf-updater.elf", check
         assert check["notes"] == "Self update notes", check
         applied = env.call("POST", "/api/self-update/apply", {"restart": False})
@@ -194,13 +196,13 @@ def main():
         assert meta["filename"] == "slop-elf-updater.elf", meta
         t.passed("Self-update check reports a newer release and Download Only saves slop-elf-updater.elf with meta.json")
 
-        mock.self_tag = "v1.0.8"
+        mock.self_tag = "v1.0.9"
         check = env.call("GET", "/api/self-update/check")
         assert check["update_available"] is False, check
         env.call("POST", "/api/self-update/apply", {"restart": False}, expect=409)
         t.passed("Self-update does not offer or apply the current version")
 
-        mock.self_tag = "v1.0.9"
+        mock.self_tag = "v1.0.10"
         elfldr, received = start_elfldr()
         env.call("POST", "/api/settings", {"elfldr_port": elfldr.getsockname()[1]})
         applied = env.call("POST", "/api/self-update/apply", {"restart": True})
@@ -221,7 +223,7 @@ def main():
             pass
         mock.shutdown()
         pass
-    print("\nALL v1.0.8 TESTS PASSED")
+    print("\nALL v1.0.9 TESTS PASSED")
 
 if __name__ == "__main__":
     main()

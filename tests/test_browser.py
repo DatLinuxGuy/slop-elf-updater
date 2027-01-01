@@ -31,7 +31,11 @@ def main():
                              t.BIN], timeout=150).returncode
         if rc:
             return rc
-        return subprocess.run([sys.executable, os.path.join(t.ROOT, "tests", "test_browser_v107.py"),
+        rc = subprocess.run([sys.executable, os.path.join(t.ROOT, "tests", "test_browser_v107.py"),
+                             t.BIN], timeout=150).returncode
+        if rc != 0:
+            return rc
+        return subprocess.run([sys.executable, os.path.join(t.ROOT, "tests", "test_browser_v109.py"),
                                t.BIN], timeout=150).returncode
     finally:
         mock.shutdown()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1.0.8: Community endpoint, settings, and Payload Manager third-party manifest."""
+"""v1.0.9: Community endpoint, settings, and Payload Manager third-party manifest."""
 import hashlib
 import http.server
 import json
@@ -153,8 +153,8 @@ def check_manifest():
 
     community = json.load(open(os.path.join(ROOT, "community.json"), encoding="utf-8"))
     assert isinstance(community["repos"], list) and community["repos"]
-    first = community["repos"][0]
-    assert first["repo"] == "Swordpdf/ps5-fgng"
+    first = next((r for r in community["repos"] if r["repo"] == "Swordpdf/ps5-fgng"), None)
+    assert first is not None
     for key in ("repo", "name", "author", "description", "category"):
         assert isinstance(first.get(key), str) and first[key], key
     passed("community.json contains the FG NG starter entry with the documented fields")
@@ -167,7 +167,7 @@ def main():
     env = Env("/community.json").start()
     try:
         st = env.e.call("GET", "/api/status")
-        assert st["version"] == "1.0.8", st["version"]
+        assert st["version"] == "1.0.9", st["version"]
         assert st["settings"]["community_default_url"].endswith("/slop-elf-updater/main/community.json")
         c = env.e.call("GET", "/api/community")
         assert c["ok"] and c["source"] == "remote" and not c["warning"], c
@@ -187,7 +187,7 @@ def main():
         env.e.call("POST", "/api/settings", {"community_url": "ftp://example.com/community.json"}, expect=400)
         env.e.call("POST", "/api/settings", {"community_url": env.community_base + "/bad.json"})
         c = env.e.call("GET", "/api/community")
-        assert c["source"] == "bundled" and c["warning"] and c["repos"][0]["repo"] == "Swordpdf/ps5-fgng", c
+        assert c["source"] == "bundled" and c["warning"] and any(r["repo"] == "Swordpdf/ps5-fgng" for r in c["repos"]), c
         env.e.call("POST", "/api/settings", {"community_url": env.community_base + "/missing.json"})
         c = env.e.call("GET", "/api/community")
         assert c["source"] == "bundled" and "404" in c["warning"], c
@@ -206,7 +206,7 @@ def main():
     try:
         c = env.e.call("GET", "/api/community")
         assert c["source"] == "bundled" and "not published" in c["warning"], c
-        assert [r["repo"] for r in c["repos"]][0] == "Swordpdf/ps5-fgng" and len(c["repos"]) == 14, c
+        assert "Swordpdf/ps5-fgng" in [r["repo"] for r in c["repos"]] and len(c["repos"]) == 14, c
         passed("Unpublished Community list falls back gracefully to the built-in FG NG entry")
     finally:
         env.close()
@@ -224,7 +224,7 @@ def main():
         env.close()
 
     check_manifest()
-    print("\nALL v1.0.8 TESTS PASSED")
+    print("\nALL v1.0.9 TESTS PASSED")
 
 
 if __name__ == "__main__":
