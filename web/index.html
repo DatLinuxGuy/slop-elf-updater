@@ -168,6 +168,14 @@
   .inline-confirm p { margin: 0 0 8px; font-size: 13px; }
   .inline-confirm .row button { flex: 1 1 auto; }
   .asset-actions .inline-confirm-slot:empty { display: none; }
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+  .modal-backdrop[hidden] { display: none; }
+  .modal { background: var(--card, #1b1f27); color: inherit; border: 1px solid var(--border); border-radius: 14px; padding: 18px; max-width: 440px; width: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  .modal h3 { margin: 0 0 10px; font-size: 17px; }
+  .modal p { margin: 0 0 8px; font-size: 14px; line-height: 1.45; }
+  .modal ul { margin: 0 0 14px 18px; padding: 0; font-size: 14px; line-height: 1.45; }
+  .modal .row { display: flex; gap: 8px; }
+  .modal .row button { flex: 1 1 auto; }
   #updateBanner { flex-wrap: wrap; }
   #updateAllSummary { overflow-wrap: anywhere; }
   .project-links { display:flex; gap:10px; align-items:center; padding: 0 16px 8px; font-size: 13px; }
@@ -322,7 +330,7 @@
         <button id="clearReposBtn" class="sm sec" type="button" data-action="ask-clear-repos">Clear Repo List</button>
       </div>
       <div id="importReposBox" class="opt-box" style="display:none;margin-top:10px">
-        <div class="muted" style="margin-bottom:6px">Import saved repositories, favourites, and lock states from a JSON file or pasted JSON:</div>
+        <div class="muted" style="margin-bottom:6px">Import saved repositories, favourites, and locked versions from a JSON file or pasted JSON:</div>
         <div class="row" style="margin-bottom:8px">
           <input id="importReposFile" type="file" accept=".json,application/json" style="font-size:12px;max-width:100%">
           <select id="importReposMode" class="rel-select">
@@ -500,6 +508,23 @@
 </nav>
 
 <div id="toast"></div>
+<div id="rarWarnModal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rarWarnTitle" aria-describedby="rarWarnText">
+    <h3 id="rarWarnTitle">This download is a .rar archive</h3>
+    <div id="rarWarnText">
+      <p id="rarWarnAssets"></p>
+      <ul>
+        <li>The download is a <strong>.rar</strong> archive.</li>
+        <li>The app will extract it, and if an <strong>.elf</strong> is found, it will place it in the correct payload folder.</li>
+        <li>If no .elf is found, it will notify you and delete all files.</li>
+      </ul>
+    </div>
+    <div class="row">
+      <button class="sec" id="rarWarnCancel" type="button">Cancel</button>
+      <button class="green" id="rarWarnConfirm" type="button">Download &amp; Extract</button>
+    </div>
+  </div>
+</div>
 
 <script>
 let currentRelease = null;
@@ -820,11 +845,57 @@ function renderRelease(rel, keepReadme) {
   ).join('');
 }
 
+function isRarAsset(a) {
+  return !!a && (a.is_rar === true || /\.rar$/i.test(a.name || ''));
+}
+
+let rarWarnResolve = null;
+function closeRarWarning(result) {
+  const modal = document.getElementById('rarWarnModal');
+  modal.hidden = true;
+  const resolve = rarWarnResolve;
+  rarWarnResolve = null;
+  if (resolve) resolve(result);
+}
+
+/* Shows the .rar warning and resolves true only when the user confirms. */
+function confirmRarDownload(names) {
+  return new Promise(resolve => {
+    if (rarWarnResolve) closeRarWarning(false);
+    rarWarnResolve = resolve;
+    const list = (names || []).filter(Boolean);
+    document.getElementById('rarWarnAssets').textContent = list.length > 1
+      ? 'These downloads are .rar archives: ' + list.join(', ')
+      : (list.length === 1 ? 'Asset: ' + list[0] : '');
+    const modal = document.getElementById('rarWarnModal');
+    modal.hidden = false;
+    document.getElementById('rarWarnConfirm').focus();
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('rarWarnCancel').addEventListener('click', () => closeRarWarning(false));
+  document.getElementById('rarWarnConfirm').addEventListener('click', () => closeRarWarning(true));
+  document.getElementById('rarWarnModal').addEventListener('click', e => {
+    if (e.target.id === 'rarWarnModal') closeRarWarning(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !document.getElementById('rarWarnModal').hidden) closeRarWarning(false);
+  });
+});
+
 async function installAsset(idx) {
   if (!currentRelease || !currentRelease.elves[idx]) return;
   if (payloadActionBusy) { toast('Wait for the current download or removal to finish', 'err'); return; }
   const rel = currentRelease;
   const a = rel.elves[idx];
+  if (isRarAsset(a)) {
+    payloadActionBusy = true;
+    let ok = false;
+    try { ok = await confirmRarDownload([a.name]); } finally { payloadActionBusy = false; }
+    if (!ok) { toast('Download cancelled', ''); return; }
+    if (currentRelease !== rel) return;
+  }
   const btn = document.getElementById('dlBtn-' + idx);
   const redownload = !!a.installed;
   const targetName = document.getElementById('customNameInput').value.trim();
@@ -1070,7 +1141,7 @@ async function toggleFavorite(repo) {
 async function toggleRepoLock(repo) {
   try {
     const res = await postJson('/api/repos/lock', { repo });
-    toast((res.locked ? 'Locked ' : 'Unlocked ') + (res.repo || repo) + (res.locked ? ' (skipped in Update All)' : ''), 'ok');
+    toast((res.locked ? 'Version locked for ' : 'Version unlocked for ') + (res.repo || repo) + (res.locked ? ' (skipped in Update All)' : ' (included in Update All)'), 'ok');
     loadRepos();
   } catch (e) {
     toast(e.message, 'err');
@@ -1381,7 +1452,7 @@ function renderRepoCard(r) {
     : (installed
         ? '<span class="pill ok">Installed on PS5' + (r.installed_tag ? ': ' + esc(r.installed_tag) : '') + '</span>'
         : '<span class="pill">Not installed</span>');
-  const lockPill = r.locked ? '<span class="pill lock-pill">Locked</span>' : '';
+  const lockPill = r.locked ? '<span class="pill lock-pill" title="Version locked; skipped in Update All">Version Locked</span>' : '';
   const files = r.disk_files || (r.installed_file ? [r.installed_file] : []);
   const whatsNew = (r.has_update && r.latest_notes)
     ? '<details class="whats-new"><summary>What\'s new (' + esc(r.latest_tag || 'latest') + ')</summary>' +
@@ -1408,7 +1479,7 @@ function renderRepoCard(r) {
     '<div class="row" style="margin-top:10px">' +
       '<button class="sm ' + (r.has_update ? 'amber' : '') + '" data-action="inspect" data-value="' + esc(r.full_name) + '">' + (r.has_update ? 'Update Now' : 'View Release') + '</button>' +
       githubLinkHtml(r.full_name) +
-      '<button class="sm sec" data-action="toggle-lock" data-value="' + esc(r.full_name) + '">' + (r.locked ? 'Unlock' : 'Lock') + '</button>' +
+      '<button class="sm sec" data-action="toggle-lock" data-value="' + esc(r.full_name) + '" title="' + (r.locked ? 'Unlock Version: include this repository in Update All again' : 'Lock Version: skip this repository in Update All') + '" aria-label="' + esc((r.locked ? 'Unlock Version for ' : 'Lock Version for ') + (r.label || r.full_name)) + '">' + (r.locked ? 'Unlock Version' : 'Lock Version') + '</button>' +
       (files.length ? '<button class="sm amber" data-action="ask-remove-elf" data-value="' + esc(JSON.stringify(files)) + '">Remove ELF</button>' : '') +
       '<button class="sm sec" data-action="remove-repo" data-value="' + esc(r.full_name) + '">Remove Repo</button>' +
     '</div>' +
@@ -1655,6 +1726,19 @@ function renderUpdateAllSummary(res) {
 async function updateAll() {
   if (payloadActionBusy) { toast('Wait for the current download or removal to finish', 'err'); return; }
   payloadActionBusy = true;
+  try {
+    const preview = await postJson('/api/update-all', { preview: true });
+    if (preview.rar_count > 0) {
+      payloadActionBusy = false;
+      const ok = await confirmRarDownload((preview.rar_assets || []).map(x => x.asset));
+      if (!ok) { toast('Update All cancelled', ''); return; }
+      payloadActionBusy = true;
+    }
+  } catch (e) {
+    payloadActionBusy = false;
+    toast('Could not check for .rar updates: ' + e.message, 'err');
+    return;
+  }
   const buttons = Array.from(document.querySelectorAll('.update-all-btn'));
   buttons.forEach(b => {
     b.disabled = true;

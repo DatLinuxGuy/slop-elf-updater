@@ -371,6 +371,7 @@ static void append_release_json(strbuf_t *sb, const app_ctx_t *ctx, const gh_rel
         append_asset_status(sb, ctx, list, rel->elves[i].name, rel->elves[i].size,
                             rel->elves[i].updated_at, rel->full_name, rel->tag_name);
         kv(sb, "download_url", rel->elves[i].download_url);
+        sb_printf(sb, ",\"is_rar\":%s", rel->elves[i].is_rar ? "true" : "false");
         sb_puts(sb, "}");
     }
     sb_puts(sb, "]}");
@@ -896,7 +897,10 @@ static void handle_api_install(int fd, app_ctx_t *ctx, const char *body) {
     }
 
     char target_name[256];
-    const char *chosen = *target_in ? target_in : asset_name;
+    char asset_elf[256];
+    asset_elf_name(asset_name, asset_elf, sizeof(asset_elf));
+    bool is_rar = asset_is_rar(asset_name);
+    const char *chosen = *target_in ? target_in : asset_elf;
     if (!sanitize_elf_filename(chosen, target_name, sizeof(target_name))) {
         json_free(req);
         send_json_error(fd, 400, "Bad Request", "Invalid target filename");
@@ -975,7 +979,10 @@ static void handle_api_install(int fd, app_ctx_t *ctx, const char *body) {
 
     int64_t bytes = 0;
     char err[512] = {0};
-    if (gh_download_elf(ctx, asset_url, dest_dir, disk_base(dest), &bytes, err, sizeof(err)) != 0) {
+    int dl_rc = is_rar
+        ? rar_download_and_install(ctx, asset_url, asset_name, dest_dir, disk_base(dest), &bytes, err, sizeof(err))
+        : gh_download_elf(ctx, asset_url, dest_dir, disk_base(dest), &bytes, err, sizeof(err));
+    if (dl_rc != 0) {
         if (created) rmdir(dest_dir);
         free(bufs);
         disk_free(list);
@@ -2016,7 +2023,12 @@ static void handle_connection(int fd, app_ctx_t *ctx, int slot) {
         } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/community/versions") == 0) {
             handle_api_community_versions(fd, ctx, query);
         } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/update-all") == 0) {
-            handle_api_update_all(fd, ctx);
+            {
+                json_val_t *ureq = body[0] ? json_parse(body) : NULL;
+                bool preview = ureq && ureq->type == JSON_OBJECT && json_get_bool(ureq, "preview", false);
+                json_free(ureq);
+                handle_api_update_all(fd, ctx, preview);
+            }
         } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/check-updates") == 0) {
             handle_api_check_updates(fd, ctx, body);
         } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/installed") == 0) {

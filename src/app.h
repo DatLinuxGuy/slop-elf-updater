@@ -42,6 +42,7 @@ typedef struct {
     char download_url[1024];
     int64_t size;
     char updated_at[64];
+    bool is_rar;               /* .rar archive that is extracted after download */
 } gh_asset_t;
 
 typedef struct {
@@ -160,6 +161,19 @@ int gh_fetch_latest_tag_lightweight(const app_settings_t *settings,
 int gh_download_elf(app_ctx_t *ctx, const char *download_url,
                     const char *payload_dir, const char *target_filename,
                     int64_t *out_bytes, char *err, size_t err_sz);
+int gh_download_file(app_ctx_t *ctx, const char *download_url, const char *dest_path,
+                     int64_t max_bytes, int64_t *out_bytes, char *err, size_t err_sz);
+
+/* RAR release assets (.rar). Implemented in rar_install.c. */
+bool asset_is_rar(const char *name);
+/* Convert an asset name to the ELF filename it installs as: "x.rar" -> "x.elf". */
+void asset_elf_name(const char *asset, char *out, size_t sz);
+/* Download a .rar asset into a temp dir under data_dir, extract it, delete the
+ * .rar, and copy the ELF found inside to dest_dir/dest_name. Temp files are
+ * always removed. If no ELF is found, a PS5 notification is sent. */
+int rar_download_and_install(app_ctx_t *ctx, const char *download_url, const char *asset_name,
+                            const char *dest_dir, const char *dest_name,
+                            int64_t *out_bytes, char *err, size_t err_sz);
 
 int gh_prepare_ca(const char *data_dir);
 int gh_fetch_text(const app_settings_t *settings, const char *url, long *out_http_code,

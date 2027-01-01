@@ -102,7 +102,8 @@ static void tokenize(const char *name, tokens_t *t, bool strip_ext) {
     memset(t, 0, sizeof(*t));
     snprintf(t->storage, sizeof(t->storage), "%s", disk_base(name ? name : ""));
     size_t n = strlen(t->storage);
-    if (strip_ext && str_ends_with_ci(t->storage, ".elf")) t->storage[n - 4] = '\0';
+    if (strip_ext && (str_ends_with_ci(t->storage, ".elf") || str_ends_with_ci(t->storage, ".rar")))
+        t->storage[n - 4] = '\0';
     char *p = t->storage;
     while (*p && t->count < 96) {
         while (*p && !isalnum((unsigned char)*p)) p++;

@@ -2,10 +2,24 @@
   "name": "Slop ELF Updater Community",
   "repos": [
     {
+      "repo": "Epinorr/ps5-account-activator",
+      "name": "AIO-Activator",
+      "author": "Epinorr",
+      "description": "Offline PS5 account activation and NP Fake Signin in a single payload.",
+      "category": "System"
+    },
+    {
       "repo": "barisyild/airpsx",
       "name": "AirPSX",
       "author": "barisyild",
       "description": "Remote management for jailbroken PS4/PS5.",
+      "category": "Utilities"
+    },
+    {
+      "repo": "brunocdasilva79-dev/AnyPad-PS5",
+      "name": "AnyPad-PS5",
+      "author": "brunocdasilva79-dev",
+      "description": "Use PS4 and generic Bluetooth controllers on PS5, with a web panel for testing and settings.",
       "category": "Utilities"
     },
     {
@@ -20,6 +34,20 @@
       "name": "elfldr",
       "author": "ps5-payload-dev",
       "description": "ELF payload loader on port 9021.",
+      "category": "Core"
+    },
+    {
+      "repo": "eymenhuda/elnino-autoloader",
+      "name": "ElNino Autoloader",
+      "author": "eymenhuda",
+      "description": "Offline home screen autoloader installer for PS5 firmware 14.00 to 14.42. Run the installer again to update the home screen installation.",
+      "category": "Core"
+    },
+    {
+      "repo": "etaHEN/etaHEN",
+      "name": "etaHEN",
+      "author": "etaHEN",
+      "description": "All-in-one homebrew enabler for PS5. Version 3.0 is a beta; check the release notes and firmware requirements before updating.",
       "category": "Core"
     },
     {
@@ -42,6 +70,20 @@
       "author": "ps5-payload-dev",
       "description": "Remote GDB debug server.",
       "category": "Debug"
+    },
+    {
+      "repo": "Dang3rZone/Haul",
+      "name": "Haul",
+      "author": "Dang3rZone",
+      "description": "PS5 game storage and file manager: see every game on every drive, move them between internal storage, M.2 and USB, and back them up to a PC.",
+      "category": "Utilities"
+    },
+    {
+      "repo": "X-F1REBALL-X/HearBridge-PS5",
+      "name": "HearBridge-PS5",
+      "author": "X-F1REBALL-X",
+      "description": "Play PS5 game and system audio on Bluetooth headphones or earbuds.",
+      "category": "Media"
     },
     {
       "repo": "ps5-payload-dev/klogsrv",
@@ -72,6 +114,62 @@
       "category": "Core"
     },
     {
+      "repo": "lowbit/leonida-enhanced-edition",
+      "name": "Leonida Enhanced Edition",
+      "author": "lowbit",
+      "description": "GTA VI fixes and quality-of-life changes for jailbroken PS5.",
+      "category": "Games"
+    },
+    {
+      "repo": "re4re43/map",
+      "name": "map by tzc",
+      "author": "re4re43",
+      "description": "Archived GTA VI story-mode mod menu with a pet companion system. The latest beta provides two builds for firmware 14.42; v2 adds PS5 Pro support.",
+      "category": "Games"
+    },
+    {
+      "repo": "knutwurst/ps5-patchdl",
+      "name": "PatchDL",
+      "author": "knutwurst",
+      "description": "Find, download, and install official PS5 and PS4 game updates from any browser.",
+      "category": "Utilities"
+    },
+    {
+      "repo": "EchoStretch/ps5-app-dumper",
+      "name": "PS5 App Dumper",
+      "author": "EchoStretch",
+      "description": "Dump PS5 apps and games from the console.",
+      "category": "Utilities"
+    },
+    {
+      "repo": "zefie/ps5-app-dumper",
+      "name": "PS5 App Dumper (zefie)",
+      "author": "zefie",
+      "description": "zefie's PS5 app dumper build for firmware 14.00-14.40 using the GPU method. Released as a .rar archive, which is extracted automatically.",
+      "category": "Utilities"
+    },
+    {
+      "repo": "jpemendonca/PS5-Download-Manager",
+      "name": "PS5 Download Manager",
+      "author": "jpemendonca",
+      "description": "Fast download manager with multi-connection downloads, a file manager and PKG installation.",
+      "category": "Utilities"
+    },
+    {
+      "repo": "juma-sayeh/PS5-Game-Compressor",
+      "name": "PS5 Game Compressor",
+      "author": "juma-sayeh",
+      "description": "Compress, unpack, validate and repair ShadowMountPlus-mounted games.",
+      "category": "Utilities"
+    },
+    {
+      "repo": "itsPLK/ps5-webkit-autoloader",
+      "name": "PS5 WebKit Autoloader",
+      "author": "itsPLK",
+      "description": "Installer for automatically loading ELF payloads on PS5 firmware 3.00 to 13.60. Run the installer again to apply an update.",
+      "category": "Core"
+    },
+    {
       "repo": "Pharaoh2k/ps5debug-NG",
       "name": "ps5debug-NG",
       "author": "Pharaoh2k",
@@ -86,11 +184,39 @@
       "category": "Core"
     },
     {
+      "repo": "drakmor/ShadowMountPlus",
+      "name": "ShadowMountPlus",
+      "author": "drakmor",
+      "description": "Background auto-mounter that detects, mounts and installs game backups from internal or external storage.",
+      "category": "Core"
+    },
+    {
       "repo": "ps5-payload-dev/shsrv",
       "name": "shsrv",
       "author": "ps5-payload-dev",
       "description": "Remote shell server on port 2323.",
       "category": "Network"
+    },
+    {
+      "repo": "v0idwalker-ai855/v0idFPS",
+      "name": "v0idFPS",
+      "author": "v0idwalker-ai855",
+      "description": "Raises the 30 FPS limit of PS4 and PS5 games to 60 FPS, and up to 120 FPS. Early-stage project.",
+      "category": "Graphics"
+    },
+    {
+      "repo": "Clippy95/VI.QSSR",
+      "name": "VI.QSSR",
+      "author": "Clippy95",
+      "description": "Quick Spectral Super Resolution for Grand Theft Auto VI on base PS5.",
+      "category": "Graphics"
+    },
+    {
+      "repo": "KG-GK18/ViceL",
+      "name": "ViceL",
+      "author": "KG-GK18",
+      "description": "GTA VI story-mode mod menu for jailbroken PS5, compatible with FG NG.",
+      "category": "Games"
     },
     {
       "repo": "ps5-payload-dev/websrv",
@@ -105,6 +231,13 @@
       "author": "MasterShivnath007",
       "description": "YouTube ad blocker & SponsorBlock for PS5 YouTube app.",
       "category": "Media"
+    },
+    {
+      "repo": "itsRealZhi/ZhiThemes",
+      "name": "ZhiThemes",
+      "author": "itsRealZhi",
+      "description": "Alpha payload for custom themes on the PS5 Home screen.",
+      "category": "System"
     }
   ]
 }

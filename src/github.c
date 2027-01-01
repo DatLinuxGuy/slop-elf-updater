@@ -240,6 +240,34 @@ static int http_get_text_auth(const app_settings_t *settings, const char *url,
     return 0;
 }
 
+/* Add an installable asset. ELF assets are always added; RAR assets are kept in a
+ * separate list and only offered when the release has no standalone .elf. */
+static void release_add_asset(gh_release_t *out, gh_asset_t *rars, int *rar_count,
+                              const char *name, const char *url, int64_t size,
+                              const char *updated_at) {
+    bool rar = asset_is_rar(name);
+    if (!rar && !str_ends_with_ci(name, ".elf")) return;
+    gh_asset_t *list = rar ? rars : out->elves;
+    int *count = rar ? rar_count : &out->elf_count;
+    if (*count >= MAX_ASSETS) return;
+    for (int k = 0; k < *count; k++)
+        if (strcmp(list[k].name, name) == 0) return;
+    gh_asset_t *dst = &list[(*count)++];
+    memset(dst, 0, sizeof(*dst));
+    snprintf(dst->name, sizeof(dst->name), "%s", name);
+    snprintf(dst->download_url, sizeof(dst->download_url), "%s", url);
+    dst->size = size;
+    if (updated_at) snprintf(dst->updated_at, sizeof(dst->updated_at), "%s", updated_at);
+    dst->is_rar = rar;
+}
+
+static void release_finish_assets(gh_release_t *out, const gh_asset_t *rars, int rar_count) {
+    if (out->elf_count == 0 && rar_count > 0) {
+        for (int i = 0; i < rar_count && out->elf_count < MAX_ASSETS; i++)
+            out->elves[out->elf_count++] = rars[i];
+    }
+}
+
 static int parse_release_json_obj(const json_val_t *rel, const char *owner, const char *repo,
                                   gh_release_t *out) {
     if (!rel || rel->type != JSON_OBJECT) return -1;
@@ -254,23 +282,22 @@ static int parse_release_json_obj(const json_val_t *rel, const char *owner, cons
     snprintf(out->body, sizeof(out->body), "%.1400s", json_get_str(rel, "body", ""));
     out->prerelease = json_get_bool(rel, "prerelease", false);
 
+    gh_asset_t rars[MAX_ASSETS];
+    int rar_count = 0;
     const json_val_t *assets = json_obj_get(rel, "assets");
     if (assets && assets->type == JSON_ARRAY) {
         out->total_assets = (int)assets->u.arr.len;
-        for (size_t i = 0; i < assets->u.arr.len && out->elf_count < MAX_ASSETS; i++) {
+        for (size_t i = 0; i < assets->u.arr.len; i++) {
             const json_val_t *a = assets->u.arr.items[i];
             if (!a || a->type != JSON_OBJECT) continue;
             const char *name = json_get_str(a, "name", "");
             const char *durl = json_get_str(a, "browser_download_url", "");
             if (!*name || !*durl) continue;
-            if (!str_ends_with_ci(name, ".elf")) continue;
-            gh_asset_t *dst = &out->elves[out->elf_count++];
-            snprintf(dst->name, sizeof(dst->name), "%s", name);
-            snprintf(dst->download_url, sizeof(dst->download_url), "%s", durl);
-            dst->size = json_get_i64(a, "size", 0);
-            snprintf(dst->updated_at, sizeof(dst->updated_at), "%s", json_get_str(a, "updated_at", ""));
+            release_add_asset(out, rars, &rar_count, name, durl, json_get_i64(a, "size", 0),
+                              json_get_str(a, "updated_at", ""));
         }
     }
+    release_finish_assets(out, rars, rar_count);
     return 0;
 }
 
@@ -345,10 +372,12 @@ static int gh_fetch_release_html_fallback(const app_settings_t *settings,
     snprintf(out->body, sizeof(out->body), "Loaded via GitHub web fallback (API rate-limited; add a GitHub token in Settings for full API metadata).");
     out->from_html_fallback = true;
 
+    gh_asset_t rars[MAX_ASSETS];
+    int rar_count = 0;
     char prefix[384];
     snprintf(prefix, sizeof(prefix), "href=\"/" "%s/%s/releases/download/", owner, repo);
     const char *p = abody.data ? abody.data : "";
-    while ((p = strstr(p, prefix)) != NULL && out->elf_count < MAX_ASSETS) {
+    while ((p = strstr(p, prefix)) != NULL) {
         p += 6; /* skip href=" */
         const char *end = strchr(p, '"');
         if (!end) break;
@@ -364,24 +393,15 @@ static int gh_fetch_release_html_fallback(const app_settings_t *settings,
             char fname[256];
             url_decode(raw_name, fname, sizeof(fname));
 
-            if (str_ends_with_ci(fname, ".elf")) {
-                /* Avoid duplicates */
-                bool dup = false;
-                for (int k = 0; k < out->elf_count; k++) {
-                    if (strcmp(out->elves[k].name, fname) == 0) { dup = true; break; }
-                }
-                if (!dup) {
-                    gh_asset_t *dst = &out->elves[out->elf_count++];
-                    snprintf(dst->name, sizeof(dst->name), "%s", fname);
-                    snprintf(dst->download_url, sizeof(dst->download_url), "https://github.com%s", relpath);
-                    dst->size = 0;
-                }
-            }
+            char aurl[1024];
+            snprintf(aurl, sizeof(aurl), "https://github.com%s", relpath);
+            release_add_asset(out, rars, &rar_count, fname, aurl, 0, NULL);
         }
         p = end + 1;
     }
 
     sb_free(&abody);
+    release_finish_assets(out, rars, rar_count);
     log_msg("INFO", "Fetched %s/%s (%s) via HTML fallback: %d .elf asset(s)", owner, repo, out->tag_name, out->elf_count);
     return 0;
 }
@@ -638,6 +658,98 @@ int gh_download_elf(app_ctx_t *ctx, const char *download_url,
         snprintf(ctx->progress.status, sizeof(ctx->progress.status), "Installed %s", target_filename);
     }
     log_msg("INFO", "Installed ELF %s (%lld bytes)", final_path, (long long)st.st_size);
+    return 0;
+}
+
+/* Download a file (e.g. a .rar release asset) to an exact path without checking
+ * for ELF magic. The caller validates the contents. Partial files are removed. */
+int gh_download_file(app_ctx_t *ctx, const char *download_url, const char *dest_path,
+                    int64_t max_bytes, int64_t *out_bytes, char *err, size_t err_sz) {
+    err[0] = '\0';
+    if (!download_url || (strncmp(download_url, "https://", 8) != 0 && strncmp(download_url, "http://", 7) != 0)) {
+        snprintf(err, err_sz, "Invalid download URL");
+        return -1;
+    }
+    FILE *fp = fopen(dest_path, "wb");
+    if (!fp) {
+        snprintf(err, err_sz, "Cannot open %s for writing: %s", dest_path, strerror(errno));
+        return -1;
+    }
+    if (ctx) {
+        ctx->progress.active = true;
+        ctx->progress.downloaded = 0;
+        ctx->progress.total = 0;
+        snprintf(ctx->progress.status, sizeof(ctx->progress.status), "Downloading...");
+    }
+    CURL *curl = curl_easy_init();
+    if (!curl) {
+        fclose(fp);
+        remove(dest_path);
+        if (ctx) ctx->progress.active = false;
+        snprintf(err, err_sz, "curl_easy_init failed");
+        return -1;
+    }
+    dl_sink_t sink = { fp, ctx, 0 };
+    app_settings_t settings;
+    memset(&settings, 0, sizeof(settings));
+    if (ctx) {
+        state_lock();
+        settings = ctx->settings;
+        state_unlock();
+    }
+    CURLcode setup = configure_curl_tls(curl, ctx ? &settings : NULL);
+    if (setup != CURLE_OK) {
+        snprintf(err, err_sz, "TLS configuration failed: %s", curl_easy_strerror(setup));
+        curl_easy_cleanup(curl);
+        fclose(fp);
+        remove(dest_path);
+        if (ctx) ctx->progress.active = false;
+        return -1;
+    }
+    char *detail = (char *)calloc(1, CURL_ERROR_SIZE);
+    if (detail) curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, detail);
+    log_url("GitHub download:", download_url);
+    curl_easy_setopt(curl, CURLOPT_URL, download_url);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 600L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_file_cb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &sink);
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, progress_cb);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, ctx);
+    if (max_bytes > 0) curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)max_bytes);
+
+    CURLcode rc = curl_easy_perform(curl);
+    long code = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &code);
+    char curl_detail[CURL_ERROR_SIZE];
+    snprintf(curl_detail, sizeof(curl_detail), "%s",
+             rc == CURLE_OK ? "" : ((detail && detail[0]) ? detail : curl_easy_strerror(rc)));
+    curl_easy_cleanup(curl);
+    free(detail);
+    int flush_rc = fflush(fp);
+    int close_rc = fclose(fp);
+    log_msg(rc == CURLE_OK && code == 200 ? "INFO" : "WARN",
+            "GitHub download result: HTTP %ld, curl %d, %lld bytes%s%s",
+            code, (int)rc, (long long)sink.written, rc == CURLE_OK ? "" : " - ", curl_detail);
+    if (rc != CURLE_OK || code != 200 || flush_rc != 0 || close_rc != 0 ||
+        (max_bytes > 0 && sink.written > max_bytes)) {
+        remove(dest_path);
+        if (ctx) {
+            ctx->progress.active = false;
+            snprintf(ctx->progress.status, sizeof(ctx->progress.status), "Failed");
+        }
+        if (rc == CURLE_FILESIZE_EXCEEDED || (max_bytes > 0 && sink.written > max_bytes))
+            snprintf(err, err_sz, "Download is larger than the %lld MiB limit", (long long)(max_bytes / (1024 * 1024)));
+        else if (rc != CURLE_OK)
+            snprintf(err, err_sz, "Download failed: %s", curl_detail);
+        else if (code != 200)
+            snprintf(err, err_sz, "Download returned HTTP %ld", code);
+        else
+            snprintf(err, err_sz, "Failed to save downloaded file to disk");
+        return -1;
+    }
+    if (out_bytes) *out_bytes = sink.written;
     return 0;
 }
 
@@ -1041,10 +1153,12 @@ int gh_fetch_release_by_tag(const app_settings_t *settings,
             snprintf(out->html_url, sizeof(out->html_url), "https://github.com/%s/%s/releases/tag/%s", owner, repo, tag);
             snprintf(out->body, sizeof(out->body), "Loaded via GitHub web fallback (API rate-limited).");
             out->from_html_fallback = true;
+            gh_asset_t rars[MAX_ASSETS];
+            int rar_count = 0;
             char prefix[384];
             snprintf(prefix, sizeof(prefix), "href=\"/%s/%s/releases/download/", owner, repo);
             const char *p = abody.data ? abody.data : "";
-            while ((p = strstr(p, prefix)) != NULL && out->elf_count < MAX_ASSETS) {
+            while ((p = strstr(p, prefix)) != NULL) {
                 p += 6;
                 const char *end = strchr(p, '"');
                 if (!end) break;
@@ -1057,20 +1171,14 @@ int gh_fetch_release_by_tag(const app_settings_t *settings,
                     const char *slash = strrchr(relpath, '/');
                     char fname[256];
                     url_decode(slash ? slash + 1 : relpath, fname, sizeof(fname));
-                    if (str_ends_with_ci(fname, ".elf")) {
-                        bool dup = false;
-                        for (int k = 0; k < out->elf_count; k++)
-                            if (strcmp(out->elves[k].name, fname) == 0) { dup = true; break; }
-                        if (!dup) {
-                            gh_asset_t *dst = &out->elves[out->elf_count++];
-                            snprintf(dst->name, sizeof(dst->name), "%s", fname);
-                            snprintf(dst->download_url, sizeof(dst->download_url), "https://github.com%s", relpath);
-                        }
-                    }
+                    char aurl[1024];
+                    snprintf(aurl, sizeof(aurl), "https://github.com%s", relpath);
+                    release_add_asset(out, rars, &rar_count, fname, aurl, 0, NULL);
                 }
                 p = end + 1;
             }
             sb_free(&abody);
+            release_finish_assets(out, rars, rar_count);
             return 0;
         }
         sb_free(&abody);

@@ -134,6 +134,26 @@ def main():
         "ps5-payload-dev/elfldr", "ps5-payload-dev/klogsrv", "barisyild/airpsx",
         "ps5-payload-dev/shsrv", "ps5-payload-dev/gdbsrv", "SHARKSIT/RunGames-NG",
         "MasterShivnath007/ytps5-sponsorblock",
+        "Pharaoh2k/kstuff-ng-p2k",
+        "Epinorr/ps5-account-activator",
+        "brunocdasilva79-dev/AnyPad-PS5",
+        "eymenhuda/elnino-autoloader",
+        "etaHEN/etaHEN",
+        "X-F1REBALL-X/HearBridge-PS5",
+        "re4re43/map",
+        "knutwurst/ps5-patchdl",
+        "itsPLK/ps5-webkit-autoloader",
+        "Clippy95/VI.QSSR",
+        "KG-GK18/ViceL",
+        "v0idwalker-ai855/v0idFPS",
+        "itsRealZhi/ZhiThemes",
+        "Dang3rZone/Haul",
+        "lowbit/leonida-enhanced-edition",
+        "EchoStretch/ps5-app-dumper",
+        "zefie/ps5-app-dumper",
+        "jpemendonca/PS5-Download-Manager",
+        "juma-sayeh/PS5-Game-Compressor",
+        "drakmor/ShadowMountPlus",
     }
     assert set(names) == expected and len(names) == len(expected), names
     display_names = [r["name"] for r in community["repos"]]
@@ -144,7 +164,7 @@ def main():
     import re
     nums = [int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", embedded)]
     assert bytes(nums).startswith(raw), "embedded community.json is stale"
-    t.passed("community.json lists all 14 repositories and matches the embedded copy")
+    t.passed("community.json lists all 34 repositories and matches the embedded copy")
 
     tmp = tempfile.mkdtemp(prefix="ps5_v107_")
     mock = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)

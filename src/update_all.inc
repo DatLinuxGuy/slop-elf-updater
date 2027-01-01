@@ -30,6 +30,11 @@ typedef struct {
 } update_work_t;
 
 static pthread_mutex_t g_update_all_mu = PTHREAD_MUTEX_INITIALIZER;
+/* Set while Update All runs in preview mode: no downloads happen, and RAR
+ * assets that would be downloaded are collected for the pre-download warning. */
+static bool g_update_preview = false;
+static strbuf_t g_preview_rar;
+static int g_preview_rar_count = 0;
 
 static tracked_repo_t *find_repo_locked(app_ctx_t *ctx, const char *name) {
     for (int i = 0; i < ctx->repo_count; i++)
@@ -135,7 +140,9 @@ static void update_one_file(app_ctx_t *ctx, update_work_t *w, const disk_file_t 
         return;
     }
 
-    if (!sanitize_elf_filename(asset->name, w->name, sizeof(w->name))) {
+    char asset_elf[256];
+    asset_elf_name(asset->name, asset_elf, sizeof(asset_elf));
+    if (!sanitize_elf_filename(asset_elf, w->name, sizeof(w->name))) {
         add_update_result(result, total, "failed", f->rel, w->installed_version, "", "",
                           "New release has an invalid ELF filename");
         return;
@@ -175,9 +182,26 @@ static void update_one_file(app_ctx_t *ctx, update_work_t *w, const disk_file_t 
         return;
     }
 
+    if (g_update_preview) {
+        if (asset->is_rar) {
+            if (g_preview_rar_count++) sb_puts(&g_preview_rar, ",");
+            sb_puts(&g_preview_rar, "{\"repo\":");
+            sb_append_json_str(&g_preview_rar, repo->full_name);
+            kv(&g_preview_rar, "asset", asset->name);
+            kv(&g_preview_rar, "file", f->rel);
+            sb_puts(&g_preview_rar, "}");
+        }
+        add_update_result(result, total, "updated", f->rel, w->installed_version, w->dest, rel->tag_name,
+                          asset->is_rar ? "Would update from a .rar archive" : "Would update");
+        return;
+    }
+
     int64_t bytes = 0;
     w->err[0] = '\0';
-    if (gh_download_elf(ctx, asset->download_url, w->parent, w->name, &bytes, w->err, sizeof(w->err)) != 0) {
+    int dl_rc = asset->is_rar
+        ? rar_download_and_install(ctx, asset->download_url, asset->name, w->parent, w->name, &bytes, w->err, sizeof(w->err))
+        : gh_download_elf(ctx, asset->download_url, w->parent, w->name, &bytes, w->err, sizeof(w->err));
+    if (dl_rc != 0) {
         add_update_result(result, total, "failed", f->rel, w->installed_version, "", rel->tag_name,
                           w->err[0] ? w->err : "Download failed");
         return;
@@ -218,7 +242,7 @@ static void update_one_file(app_ctx_t *ctx, update_work_t *w, const disk_file_t 
     add_update_result(result, total, status, f->rel, w->installed_version, w->dest, rel->tag_name, reason);
 }
 
-static void handle_api_update_all(int fd, app_ctx_t *ctx) {
+static void handle_api_update_all(int fd, app_ctx_t *ctx, bool preview) {
     if (pthread_mutex_trylock(&g_update_all_mu) != 0) {
         send_json_error(fd, 409, "Conflict", "Update All is already running");
         return;
@@ -230,6 +254,7 @@ static void handle_api_update_all(int fd, app_ctx_t *ctx) {
     update_repo_result_t *rr = (update_repo_result_t *)calloc(1, sizeof(*rr));
     if (!snap || !current || !rel || !w || !rr) {
         free(snap); free(current); free(rel); free(w); free(rr);
+        g_update_preview = false;
         pthread_mutex_unlock(&g_update_all_mu);
         send_json_error(fd, 500, "Internal Server Error", "Out of memory");
         return;
@@ -242,6 +267,10 @@ static void handle_api_update_all(int fd, app_ctx_t *ctx) {
     memcpy(snap, ctx->repos, (size_t)count * sizeof(*snap));
     state_unlock();
     snprintf(w->dir, sizeof(w->dir), "%s", settings.payload_dir);
+    g_update_preview = preview;
+    g_preview_rar_count = 0;
+    sb_free(&g_preview_rar);
+    sb_init(&g_preview_rar);
 
     /* Avoid processing the same installed file twice if two saved repositories match it. */
     disk_list_t processed = {0};
@@ -368,19 +397,39 @@ static void handle_api_update_all(int fd, app_ctx_t *ctx) {
     }
     sb_puts(&details, "]");
 
-    state_lock();
-    disk_list_t *final_list = disk_scan(ctx->settings.payload_dir);
-    for (int i = 0; i < ctx->repo_count; i++)
-        ctx->repos[i].has_update = repo_update_available(final_list, &ctx->repos[i]);
-    disk_free(final_list);
-    int saved = state_save_locked(ctx);
-    state_unlock();
+    int saved = 0;
+    if (!preview) {
+        state_lock();
+        disk_list_t *final_list = disk_scan(ctx->settings.payload_dir);
+        for (int i = 0; i < ctx->repo_count; i++)
+            ctx->repos[i].has_update = repo_update_available(final_list, &ctx->repos[i]);
+        disk_free(final_list);
+        saved = state_save_locked(ctx);
+        state_unlock();
 
-    ps5_notify(ctx, "Update All: %d payload(s) updated, %d up to date, %d skipped, %d failed",
-               total.updated, total.up_to_date, total.skipped, total.failed);
+        ps5_notify(ctx, "Update All: %d payload(s) updated, %d up to date, %d skipped, %d failed",
+                   total.updated, total.up_to_date, total.skipped, total.failed);
+    }
 
     strbuf_t sb;
     sb_init(&sb);
+    if (preview) {
+        sb_printf(&sb, "{\"ok\":true,\"preview\":true,\"would_update\":%d,\"rar_count\":%d,\"rar_assets\":[",
+                  total.updated, g_preview_rar_count);
+        if (g_preview_rar.data) sb_append(&sb, g_preview_rar.data, g_preview_rar.len);
+        sb_puts(&sb, "]");
+        sb_puts(&sb, ",\"results\":");
+        sb_append(&sb, details.data, details.len);
+        sb_puts(&sb, "}");
+        send_json(fd, 200, "OK", &sb);
+        sb_free(&sb);
+        sb_free(&details);
+        free(processed.items);
+        free(snap); free(current); free(rel); free(w); free(rr);
+        g_update_preview = false;
+        pthread_mutex_unlock(&g_update_all_mu);
+        return;
+    }
     sb_printf(&sb, "{\"ok\":true,\"updated\":%d,\"up_to_date\":%d,\"skipped\":%d,\"failed\":%d",
               total.updated, total.up_to_date, total.skipped, total.failed);
     if (saved != 0) kv(&sb, "warning", "Could not save the final state to the PS5");
@@ -392,5 +441,6 @@ static void handle_api_update_all(int fd, app_ctx_t *ctx) {
     sb_free(&details);
     free(processed.items);
     free(snap); free(current); free(rel); free(w); free(rr);
-    pthread_mutex_unlock(&g_update_all_mu);
+    g_update_preview = false;
+        pthread_mutex_unlock(&g_update_all_mu);
 }
