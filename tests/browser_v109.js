@@ -16,7 +16,7 @@ const click=sel=>ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+
 await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
-await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v1.0.9'");
+await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v1.1.0'");
 
 await click('#nav-community');
 await waitFor("document.querySelectorAll('#communityList .community-item').length===3");
@@ -69,6 +69,6 @@ assert.equal(await ev("document.getElementById('exportReposBtn')!==null && docum
 
 assert.equal(await ev("document.documentElement.scrollWidth<=window.innerWidth"), true, 'horizontal overflow');
 assert.deepEqual(errors, []);
-console.log('[PASS] Chrome v1.0.9: Community A-Z/search/categories/pagination/versions/favourites, My Repos pinned favourites/lock/whats-new/export, and Explore release picker work on mobile');
+console.log('[PASS] Chrome v1.1.0: Community A-Z/search/categories/pagination/versions/favourites, My Repos pinned favourites/lock/whats-new/export, and Explore release picker work on mobile');
 }
 main().then(()=>{ws.close();chrome.kill();process.exit(0);},e=>{console.error(e);try{ws.close();}catch{}chrome&&chrome.kill();process.exit(1);});

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1.0.9: A-Z Community sort, firmware pill, zero-quota versions, favourites, locking, What's new, export/import, release picker."""
+"""v1.1.0: A-Z Community sort, firmware pill, zero-quota versions, favourites, locking, What's new, export/import, release picker."""
 import http.server
 import json
 import os
@@ -230,7 +230,7 @@ def main():
         assert "newowner/newrepo" not in repos_r and repos_r["owner/lockedrepo"]["locked"] is True
         t.passed("Export and Import (merge and replace) round-trip repos, favourites, and lock states")
 
-        print("\nALL v1.0.9 TESTS PASSED")
+        print("\nALL v1.1.0 TESTS PASSED")
     finally:
         t.subprocess.Popen = original
         try:

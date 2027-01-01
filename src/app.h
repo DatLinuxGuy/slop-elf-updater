@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#define APP_VERSION "1.0.9"
+#define APP_VERSION "1.1.0"
 #define APP_NAME "Slop ELF Updater"
 /* GitHub account that hosts slop-elf-updater. Override at build time with
  * make GITHUB_OWNER=<username>, or change the Community URL in Settings. */

@@ -17,12 +17,12 @@ await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
 await waitFor("document.getElementById('hdrSub') && document.getElementById('hdrSub').textContent.includes('http')");
-assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.9');
+assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.1.0');
 assert.equal(await ev("document.getElementById('projectLink').href"),'https://github.com/DatLinuxGuy/slop-elf-updater');
 assert.equal(await ev("document.getElementById('projectLink').target"),'_blank');
 assert.equal(await ev("document.querySelector('footer.site a').href"),'https://github.com/DatLinuxGuy/slop-elf-updater');
 await waitFor("document.getElementById('selfUpdatePill').style.display!=='none'");
-assert((await ev("document.getElementById('selfUpdatePill').textContent")).includes('v1.0.10'));
+assert((await ev("document.getElementById('selfUpdatePill').textContent")).includes('v1.1.1'));
 
 await click('#nav-community');
 await waitFor("document.querySelectorAll('#communityList .community-item').length>=1");
@@ -53,6 +53,6 @@ await click('#selfUpdateDownloadBtn');
 await waitFor("document.getElementById('selfUpdateStatus').textContent.includes('Downloaded')");
 assert.equal(await ev("document.documentElement.scrollWidth<=window.innerWidth"),true,'horizontal overflow');
 assert.deepEqual(errors,[]);
-console.log('[PASS] Chrome v1.0.9: GitHub links, README viewer, self-update pill, and Download Only work on mobile');
+console.log('[PASS] Chrome v1.1.0: GitHub links, README viewer, self-update pill, and Download Only work on mobile');
 }
 main().then(()=>{ws.close();chrome.kill();process.exit(0);},e=>{console.error(e);try{ws.close();}catch{}chrome&&chrome.kill();process.exit(1);});
