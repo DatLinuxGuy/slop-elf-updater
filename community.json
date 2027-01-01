@@ -65,6 +65,13 @@
       "category": "Core"
     },
     {
+      "repo": "Pharaoh2k/kstuff-ng-p2k",
+      "name": "kstuff-ng-p2k",
+      "author": "Pharaoh2k",
+      "description": "Pharaoh2k's kstuff-ng fork for jailbroken PS5s.",
+      "category": "Core"
+    },
+    {
       "repo": "Pharaoh2k/ps5debug-NG",
       "name": "ps5debug-NG",
       "author": "Pharaoh2k",
