@@ -7,7 +7,7 @@
       "filename": "slop-elf-updater.elf",
       "url": "https://github.com/DatLinuxGuy/slop-elf-updater/releases/latest/download/slop-elf-updater.elf",
       "source": "https://github.com/DatLinuxGuy/slop-elf-updater",
-      "description": "Manage and update PS5 ELF payloads from your phone: browse GitHub releases, install or update payloads in PS5 Payload Manager folders, and keep each variant (such as FG NG LSFG) separate.",
+      "description": "Update PS5 ELF payloads from GitHub repos that don't publish a Payload Manager JSON feed (like FG NG), right from a browser.",
       "version": "v1.0.7",
       "last_update": "2027-01-01",
       "category": "Utilities",
