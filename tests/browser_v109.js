@@ -16,7 +16,7 @@ const click=sel=>ev('(()=>{const e=document.querySelector('+JSON.stringify(sel)+
 await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
-await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v1.1.0'");
+await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.0'");
 
 await click('#nav-community');
 await waitFor("document.querySelectorAll('#communityList .community-item').length===3");
@@ -67,8 +67,42 @@ await click(lockSelector);
 await waitFor("checkLockState().button === 'Unlock Version' && checkLockState().pill === 'Version Locked'");
 assert.equal(await ev("document.getElementById('exportReposBtn')!==null && document.getElementById('importReposToggleBtn')!==null"), true);
 
+
+// v2.00 theme switcher, persistence across reload, and clean header checks
+const hdrText = await ev("document.querySelector('header').textContent");
+assert.equal(/9095|Port\s+\d+|http:\/\/|SECURE\s+CHANNEL|ENCRYPTED/i.test(hdrText), false, 'Header must not show port, URL, or fake encryption badge: ' + hdrText);
+assert.equal(await ev("document.documentElement.getAttribute('data-theme')"), 'crimson');
+await click('#nav-settings');
+await waitFor("document.querySelectorAll('#themePicker .theme-card').length===6");
+await click('#themePicker [data-action="set-theme"][data-value="ceramic"]');
+assert.equal(await ev("document.documentElement.getAttribute('data-theme')"), 'ceramic');
+assert.equal(await ev("localStorage.getItem('seu_theme')"), 'ceramic');
+await click('#themePicker [data-action="set-theme"][data-value="industrial"]');
+assert.equal(await ev("document.documentElement.getAttribute('data-theme')"), 'industrial');
+await send('Page.reload');
+await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.0'");
+assert.equal(await ev("document.documentElement.getAttribute('data-theme')"), 'industrial');
+await click('#nav-settings');
+await waitFor("document.querySelector('#themePicker [data-value=\"industrial\"]').classList.contains('active')");
+// Custom theme builder create, persist across reload, and delete
+await click('#toggleThemeBuilderBtn');
+await waitFor("document.getElementById('themeBuilderBox').style.display==='flex'");
+await ev("(()=>{const n=document.getElementById('tbName');n.value='Cyber Mint';n.dispatchEvent(new Event('input'));})()");
+await click('#saveCustomThemeBtn');
+await waitFor("document.querySelector('#customThemesGrid [data-value=\"cyber-mint\"]')!==null");
+assert.equal(await ev("localStorage.getItem('seu_theme')"), 'cyber-mint');
+await send('Page.reload');
+await waitFor("document.getElementById('hdrBadge') && document.getElementById('hdrBadge').textContent==='v2.0.0'");
+await click('#nav-settings');
+await waitFor("!!(document.querySelector('#customThemesGrid [data-value=\"cyber-mint\"]') && document.querySelector('#customThemesGrid [data-value=\"cyber-mint\"]').classList.contains('active'))");
+await click('#customThemesGrid [data-action="delete-theme"][data-value="cyber-mint"]');
+await waitFor("document.querySelector('#customThemesGrid [data-value=\"cyber-mint\"]')===null");
+
+await click('#themePicker [data-action="set-theme"][data-value="crimson"]');
+assert.equal(await ev("document.documentElement.getAttribute('data-theme')"), 'crimson');
+
 assert.equal(await ev("document.documentElement.scrollWidth<=window.innerWidth"), true, 'horizontal overflow');
 assert.deepEqual(errors, []);
-console.log('[PASS] Chrome v1.1.0: Community A-Z/search/categories/pagination/versions/favourites, My Repos pinned favourites/lock/whats-new/export, and Explore release picker work on mobile');
+console.log('[PASS] Chrome v2.0.0: Community A-Z/search/categories/pagination/versions/favourites, My Repos pinned favourites/lock/whats-new/export, and Explore release picker work on mobile');
 }
 main().then(()=>{ws.close();chrome.kill();process.exit(0);},e=>{console.error(e);try{ws.close();}catch{}chrome&&chrome.kill();process.exit(1);});

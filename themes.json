@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "themes": [
+    {
+      "id": "ps-heritage",
+      "name": "PS1/PS2 Classic Heritage",
+      "author": "DatLinuxGuy",
+      "description": "Classic PlayStation slate grey paired with deep PS2 cobalt blue.",
+      "mode": "dark",
+      "font": "sans",
+      "vars": {
+        "--bg": "#111622",
+        "--surface": "#1a2233",
+        "--surface2": "#253048",
+        "--border": "#364666",
+        "--text": "#f1f5f9",
+        "--muted": "#9fb0cc",
+        "--accent": "#2563eb",
+        "--accent-hover": "#1d4ed8",
+        "--accent-glow": "rgba(37, 99, 235, 0.30)",
+        "--ok": "#22c55e",
+        "--warn": "#f59e0b",
+        "--danger": "#ef4444",
+        "--radius": "10px"
+      }
+    },
+    {
+      "id": "tokyo-synth",
+      "name": "Tokyo Midnight Synth",
+      "author": "DatLinuxGuy",
+      "description": "Deep indigo-plum night canvas with neon magenta highlights.",
+      "mode": "dark",
+      "font": "sans",
+      "vars": {
+        "--bg": "#0b0716",
+        "--surface": "#140e26",
+        "--surface2": "#20173b",
+        "--border": "#36275e",
+        "--text": "#f5f0ff",
+        "--muted": "#a99bc9",
+        "--accent": "#ec4899",
+        "--accent-hover": "#db2777",
+        "--accent-glow": "rgba(236, 72, 153, 0.30)",
+        "--ok": "#2dd4bf",
+        "--warn": "#f59e0b",
+        "--danger": "#f43f5e",
+        "--radius": "12px"
+      }
+    },
+    {
+      "id": "racing-green",
+      "name": "British Racing Green & Brass",
+      "author": "DatLinuxGuy",
+      "description": "Heritage forest green panels with brushed champagne-brass accents.",
+      "mode": "dark",
+      "font": "sans",
+      "vars": {
+        "--bg": "#07120d",
+        "--surface": "#0d1f17",
+        "--surface2": "#153024",
+        "--border": "#274d3c",
+        "--text": "#f5f2e8",
+        "--muted": "#9eb5a8",
+        "--accent": "#d4af37",
+        "--accent-hover": "#b89628",
+        "--accent-glow": "rgba(212, 175, 55, 0.28)",
+        "--ok": "#22c55e",
+        "--warn": "#f59e0b",
+        "--danger": "#ef4444",
+        "--radius": "10px"
+      }
+    },
+    {
+      "id": "amber-crt",
+      "name": "Vintage Amber CRT",
+      "author": "DatLinuxGuy",
+      "description": "Dark espresso-charcoal oscilloscope with warm amber phosphor text.",
+      "mode": "dark",
+      "font": "mono",
+      "vars": {
+        "--bg": "#0d0905",
+        "--surface": "#171008",
+        "--surface2": "#24190c",
+        "--border": "#4a3316",
+        "--text": "#fef3c7",
+        "--muted": "#c29b61",
+        "--accent": "#f59e0b",
+        "--accent-hover": "#d97706",
+        "--accent-glow": "rgba(245, 158, 11, 0.30)",
+        "--ok": "#84cc16",
+        "--warn": "#fbbf24",
+        "--danger": "#ef4444",
+        "--radius": "6px"
+      }
+    },
+    {
+      "id": "titanium-30th",
+      "name": "30th Anniversary Titanium",
+      "author": "DatLinuxGuy",
+      "description": "Brushed metallic titanium surfaces with crisp silver accents.",
+      "mode": "dark",
+      "font": "sans",
+      "vars": {
+        "--bg": "#141518",
+        "--surface": "#1e2025",
+        "--surface2": "#2a2d34",
+        "--border": "#404550",
+        "--text": "#f4f5f7",
+        "--muted": "#a6acb8",
+        "--accent": "#94a3b8",
+        "--accent-hover": "#cbd5e1",
+        "--accent-glow": "rgba(148, 163, 184, 0.25)",
+        "--ok": "#22c55e",
+        "--warn": "#f59e0b",
+        "--danger": "#ef4444",
+        "--radius": "8px"
+      }
+    }
+  ]
+}

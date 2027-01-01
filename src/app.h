@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#define APP_VERSION "1.1.0"
+#define APP_VERSION "2.0.0"
 #define APP_NAME "Slop ELF Updater"
 /* GitHub account that hosts slop-elf-updater. Override at build time with
  * make GITHUB_OWNER=<username>, or change the Community URL in Settings. */
@@ -15,6 +15,7 @@
 #endif
 #define COMMUNITY_REPO "slop-elf-updater"
 #define DEFAULT_COMMUNITY_URL "https://raw.githubusercontent.com/" GITHUB_OWNER "/" COMMUNITY_REPO "/main/community.json"
+#define DEFAULT_THEMES_URL "https://raw.githubusercontent.com/" GITHUB_OWNER "/" COMMUNITY_REPO "/main/themes.json"
 #define DEFAULT_PORT 9095
 #define DEFAULT_ELFLDR_PORT 9021
 
@@ -95,6 +96,7 @@ typedef struct {
     int elfldr_port;
     bool payload_dir_custom;
     char community_url[512];   /* empty = DEFAULT_COMMUNITY_URL */
+    char active_theme[64];     /* built-in or installed theme id */
 } app_settings_t;
 
 typedef struct {

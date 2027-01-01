@@ -516,6 +516,7 @@ static void handle_api_status(int fd, app_ctx_t *ctx) {
     sb_printf(&sb, ",\"elfldr_port\":%d", ctx->settings.elfldr_port);
     kv(&sb, "community_url", ctx->settings.community_url);
     kv(&sb, "community_default_url", DEFAULT_COMMUNITY_URL);
+    kv(&sb, "active_theme", ctx->settings.active_theme[0] ? ctx->settings.active_theme : "crimson");
     sb_puts(&sb, "},\"progress\":{");
     sb_printf(&sb, "\"active\":%s", ctx->progress.active ? "true" : "false");
     sb_puts(&sb, ",\"filename\":"); sb_append_json_str(&sb, ctx->progress.filename);
@@ -1781,6 +1782,7 @@ static void header_value(const char *line, const char *end, char *out, size_t sz
 }
 
 #include "community.inc"
+#include "themes.inc"
 #include "selfupdate.inc"
 #include "update_all.inc"
 
@@ -2022,6 +2024,28 @@ static void handle_connection(int fd, app_ctx_t *ctx, int slot) {
             handle_api_community(fd, ctx);
         } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/community/versions") == 0) {
             handle_api_community_versions(fd, ctx, query);
+        } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/themes") == 0) {
+            handle_api_themes_get(fd, ctx);
+        } else if (strcmp(method, "GET") == 0 && strcmp(path, "/api/themes/repo") == 0) {
+            handle_api_themes_repo(fd, ctx);
+        } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/themes") == 0) {
+            pthread_mutex_lock(&g_files_mu);
+            handle_api_themes_post(fd, ctx, body);
+            pthread_mutex_unlock(&g_files_mu);
+        } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/themes/active") == 0) {
+            handle_api_themes_active_post(fd, ctx, body);
+        } else if (strcmp(method, "DELETE") == 0 && strncmp(path, "/api/themes/", 12) == 0) {
+            pthread_mutex_lock(&g_files_mu);
+            char dec_id[128] = {0};
+            url_decode(path + 12, dec_id, sizeof(dec_id));
+            handle_api_themes_delete(fd, ctx, dec_id);
+            pthread_mutex_unlock(&g_files_mu);
+        } else if (strcmp(method, "DELETE") == 0 && strcmp(path, "/api/themes") == 0) {
+            pthread_mutex_lock(&g_files_mu);
+            char qid[128] = {0};
+            get_query_param(query, "id", qid, sizeof(qid));
+            handle_api_themes_delete(fd, ctx, qid);
+            pthread_mutex_unlock(&g_files_mu);
         } else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/update-all") == 0) {
             {
                 json_val_t *ureq = body[0] ? json_parse(body) : NULL;

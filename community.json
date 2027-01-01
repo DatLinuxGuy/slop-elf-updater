@@ -212,6 +212,13 @@
       "category": "Graphics"
     },
     {
+      "repo": "princ3-ali/VI.QSSR",
+      "name": "VI.QSSR (princ3-ali)",
+      "author": "princ3-ali",
+      "description": "VI.QSSR upscaling that runs alongside FG NG frame generation in GTA VI on base PS5. Tested on firmware 4.03 and 7.40. PS5 Pro is not supported.",
+      "category": "Graphics"
+    },
+    {
       "repo": "KG-GK18/ViceL",
       "name": "ViceL",
       "author": "KG-GK18",

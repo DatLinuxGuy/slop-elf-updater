@@ -48,6 +48,7 @@ void state_init(app_ctx_t *ctx, const char *data_dir, const char *payload_dir_ov
     ctx->settings.notifications = true;
     ctx->settings.insecure_tls = false;
     ctx->settings.elfldr_port = DEFAULT_ELFLDR_PORT;
+    snprintf(ctx->settings.active_theme, sizeof(ctx->settings.active_theme), "crimson");
     ctx->repo_count = 0;
     ctx->favorite_count = 0;
     ctx->settings.payload_dir_custom = (payload_dir_override && *payload_dir_override) ? true : false;
@@ -94,6 +95,13 @@ void state_init(app_ctx_t *ctx, const char *data_dir, const char *payload_dir_ov
         const char *curl_ = json_get_str(s, "community_url", "");
         if (strlen(curl_) < sizeof(ctx->settings.community_url))
             snprintf(ctx->settings.community_url, sizeof(ctx->settings.community_url), "%s", curl_);
+        const char *at = json_get_str(s, "active_theme", "crimson");
+        if (at && at[0] && strlen(at) <= 48) {
+            bool ok_id = true;
+            for (const char *p = at; *p; p++)
+                if (!((*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '-')) { ok_id = false; break; }
+            if (ok_id) snprintf(ctx->settings.active_theme, sizeof(ctx->settings.active_theme), "%s", at);
+        }
     }
 
     const json_val_t *repos = json_obj_get(root, "repos");
@@ -214,7 +222,8 @@ int state_save_locked(const app_ctx_t *ctx) {
     sb_printf(&sb, "    \"notifications\": %s,\n", ctx->settings.notifications ? "true" : "false");
     sb_printf(&sb, "    \"insecure_tls\": %s,\n", ctx->settings.insecure_tls ? "true" : "false");
     sb_printf(&sb, "    \"elfldr_port\": %d,\n", ctx->settings.elfldr_port);
-    sb_puts(&sb, "    \"community_url\": "); sb_append_json_str(&sb, ctx->settings.community_url); sb_puts(&sb, "\n");
+    sb_puts(&sb, "    \"community_url\": "); sb_append_json_str(&sb, ctx->settings.community_url); sb_puts(&sb, ",\n");
+    sb_puts(&sb, "    \"active_theme\": "); sb_append_json_str(&sb, ctx->settings.active_theme[0] ? ctx->settings.active_theme : "crimson"); sb_puts(&sb, "\n");
     sb_puts(&sb, "  },\n  \"repos\": [\n");
 
     for (int i = 0; i < ctx->repo_count; i++) {

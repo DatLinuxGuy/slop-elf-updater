@@ -5,7 +5,7 @@
 Run it on your PS5, open the mobile-friendly web UI from your phone, paste any GitHub repository URL, and install or update its latest `.elf` release straight into PS5 Payload Manager's folder layout. Slop ELF Updater itself is built with `ps5-payload-sdk` and publishes its own `payloads.json` so you can install and update it directly inside Payload Manager as a third-party source.
 
 - Source: https://github.com/DatLinuxGuy/slop-elf-updater
-- Current version: **1.1.0**
+- Current version: **2.0.0**
 
 ---
 
@@ -39,7 +39,7 @@ Run it on your PS5, open the mobile-friendly web UI from your phone, paste any G
 2. Watch for the PS5 notification:
 
    ```
-   Slop ELF Updater v1.1.0
+   Slop ELF Updater v2.0.0
    Open http://<PS5-IP>:9095 on your phone
    ```
 
@@ -103,6 +103,14 @@ A copy of `community.json` is built into the ELF and is shown if the online list
 
 ---
 
+
+## Appearance & themes
+
+The default **Crimson Stealth Cockpit** interface features chamfered cards, a matching Stealth S logo, and a responsive layout for desktop and mobile. In **Settings → Appearance & Theme Studio**, you can switch between six built-in themes: Crimson Stealth, PS5 Midnight Glass, Industrial Deck, Obsidian Gold, Phosphor Terminal, and DualSense Ceramic (light mode). Your selection is saved on the PS5.
+
+Use **Browse Repo Themes** to download and install additional themes from [`themes.json`](themes.json). Themes added to `themes.json` on `main` become available without updating the ELF. You can also upload a theme as a `.json` file, create one with the live-preview builder, export it to share, or delete installed custom themes. Downloaded and custom themes are stored in `/data/payload-updater/themes/`.
+
+---
 
 ## Self-Update
 
@@ -201,6 +209,7 @@ To preview the web UI on a computer:
 
 - **Payload folder:** `/data/pldmgr/payloads` by default, changeable in Settings
 - **Saved repositories and settings:** `/data/payload-updater/state.json`
+- **Custom themes:** `/data/payload-updater/themes/`
 - **Logs:** `/data/payload-updater/log.txt` (the previous run is kept as `log.prev.txt`)
 
 ## Troubleshooting

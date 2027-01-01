@@ -24,8 +24,8 @@ const shot=async name=>{const r=await send('Page.captureScreenshot',{format:'png
 await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
-await waitFor("document.getElementById('hdrSub') && document.getElementById('hdrSub').textContent.includes('http')");
-assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.1.0');
+await waitFor("document.getElementById('hdrSub') && document.getElementById('hdrSub').textContent.includes('PS5 Connected')");
+assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v2.0.0');
 assert.equal(await ev("document.querySelector('header h1').textContent"),'Slop ELF Updater');
 
 // Repo without an installed ELF.
@@ -52,7 +52,7 @@ await repoClick('owner/noelf','[data-action=remove-repo]');
 await repoClick('owner/noelf','[data-confirm=confirm-remove-repo]');
 await waitFor("document.querySelectorAll('#reposList [data-action=remove-repo]').length===2");
 assert.deepEqual(await names(),['owner/withelf','swordpdf/ps5-fgng']);
-console.log('[PASS] Chrome v1.1.0: removing a repo without an ELF requires Confirm Remove, and Cancel keeps it');
+console.log('[PASS] Chrome v2.0.0: removing a repo without an ELF requires Confirm Remove, and Cancel keeps it');
 
 const elfFiles=()=>fs.readdirSync(pm,{recursive:true}).filter(f=>String(f).endsWith('.elf'));
 const elfBefore=elfFiles();
@@ -71,7 +71,7 @@ await repoClick('owner/withelf','[data-confirm=remove-repo-only]');
 await waitFor("document.querySelectorAll('#reposList [data-action=remove-repo]').length===1");
 assert.deepEqual(await names(),['swordpdf/ps5-fgng']);
 assert.deepEqual(elfFiles(),elfBefore);
-console.log('[PASS] Chrome v1.1.0: removing a repo with an ELF requires confirmation and never deletes on one tap');
+console.log('[PASS] Chrome v2.0.0: removing a repo with an ELF requires confirmation and never deletes on one tap');
 
 // Community tab.
 await click('#nav-community');
@@ -98,6 +98,6 @@ await waitFor("document.getElementById('tab-explore').classList.contains('active
 assert.equal(await ev("document.getElementById('repoInput').value"),'https://github.com/Swordpdf/ps5-fgng');
 assert.equal(await ev("document.documentElement.scrollWidth<=window.innerWidth"),true,'horizontal overflow');
 assert.deepEqual(errors,[]);
-console.log('[PASS] Chrome v1.1.0: Community tab lists repos, adds to My Repos, shows Already in My Repos, and View Release opens Explore');
+console.log('[PASS] Chrome v2.0.0: Community tab lists repos, adds to My Repos, shows Already in My Repos, and View Release opens Explore');
 }
 main().then(()=>{ws.close();chrome.kill();process.exit(0);},e=>{console.error(e);try{ws.close();}catch{}chrome&&chrome.kill();process.exit(1);});
