@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1.0.7: Community endpoint, settings, and Payload Manager third-party manifest."""
+"""v1.0.8: Community endpoint, settings, and Payload Manager third-party manifest."""
 import hashlib
 import http.server
 import json
@@ -167,7 +167,7 @@ def main():
     env = Env("/community.json").start()
     try:
         st = env.e.call("GET", "/api/status")
-        assert st["version"] == "1.0.7", st["version"]
+        assert st["version"] == "1.0.8", st["version"]
         assert st["settings"]["community_default_url"].endswith("/slop-elf-updater/main/community.json")
         c = env.e.call("GET", "/api/community")
         assert c["ok"] and c["source"] == "remote" and not c["warning"], c
@@ -224,7 +224,7 @@ def main():
         env.close()
 
     check_manifest()
-    print("\nALL v1.0.7 TESTS PASSED")
+    print("\nALL v1.0.8 TESTS PASSED")
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
 await waitFor("document.getElementById('hdrSub') && document.getElementById('hdrSub').textContent.includes('http')");
-assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.7');
+assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.8');
 await ev("fetchRelease('Swordpdf/ps5-fgng')");
 const assets=await ev("document.getElementById('assetsList').textContent");
 assert(assets.includes('Older version on PS5: local/fgng/ps5-fg-ng-1.0.0.elf'),assets);

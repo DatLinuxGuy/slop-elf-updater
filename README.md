@@ -5,7 +5,7 @@
 Run it on your PS5, open the mobile-friendly web UI from your phone, paste any GitHub repository URL, and install or update its latest `.elf` release straight into PS5 Payload Manager's folder layout. Slop ELF Updater itself is built with `ps5-payload-sdk` and publishes its own `payloads.json` so you can install and update it directly inside Payload Manager as a third-party source.
 
 - Source: https://github.com/DatLinuxGuy/slop-elf-updater
-- Current version: **1.0.7**
+- Current version: **1.0.8**
 
 ---
 
@@ -36,7 +36,7 @@ Run it on your PS5, open the mobile-friendly web UI from your phone, paste any G
 2. Watch for the PS5 notification:
 
    ```
-   Slop ELF Updater v1.0.7
+   Slop ELF Updater v1.0.8
    Open http://<PS5-IP>:9095 on your phone
    ```
 

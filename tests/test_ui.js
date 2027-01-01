@@ -54,7 +54,7 @@ const context = {
     let status = 200;
     const exists = name => repos.some(r => r.full_name.toLowerCase() === name.toLowerCase());
     if (url === '/api/status') {
-      data = { ok: true, version: '1.0.7', url: 'http://ps5:9095', payload_dir: '/data/pldmgr/payloads',
+      data = { ok: true, version: '1.0.8', url: 'http://ps5:9095', payload_dir: '/data/pldmgr/payloads',
                payload_manager_dir: '/data/pldmgr/payloads', settings: { payload_dir: '/data/pldmgr/payloads' } };
     } else if (url === '/api/repos' && method === 'GET') {
       data = { ok: true, repos: repos.slice() };

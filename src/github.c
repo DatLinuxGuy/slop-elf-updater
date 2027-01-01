@@ -177,7 +177,7 @@ static int http_get_text_auth(const app_settings_t *settings, const char *url,
     struct curl_slist *hdrs = NULL;
     if (is_api) {
         bool raw_readme = strstr(url, "/readme") != NULL;
-        hdrs = curl_slist_append(hdrs, raw_readme ? "Accept: application/vnd.github.raw+json"
+        hdrs = curl_slist_append(hdrs, raw_readme ? "Accept: application/vnd.github.html+json"
                                                   : "Accept: application/vnd.github+json");
         hdrs = curl_slist_append(hdrs, "X-GitHub-Api-Version: 2022-11-28");
     } else {
@@ -699,7 +699,7 @@ static int http_get_text(const app_settings_t *settings, const char *url,
                               out_effective_url, eff_sz, out_body, err, err_sz);
 }
 
-#define README_MAX_BYTES (64 * 1024)
+#define README_MAX_BYTES (128 * 1024)
 
 static void mock_github_base(char *out, size_t sz) {
     (void)sz;
@@ -712,7 +712,7 @@ static void mock_github_base(char *out, size_t sz) {
 }
 
 int gh_fetch_readme(const app_settings_t *settings, const char *owner, const char *repo,
-                    char **out_body, bool *out_truncated, long *out_http_code, char *err, size_t err_sz) {
+                    char **out_body, bool *out_truncated, bool *out_html, long *out_http_code, char *err, size_t err_sz) {
     char base[256];
     mock_github_base(base, sizeof(base));
     char urls[4][600];
@@ -731,19 +731,25 @@ int gh_fetch_readme(const app_settings_t *settings, const char *owner, const cha
 
     *out_body = NULL;
     if (out_truncated) *out_truncated = false;
+    if (out_html) *out_html = false;
     long last_code = 0;
     for (int i = 0; i < 4; i++) {
         strbuf_t body;
         sb_init(&body);
         long code = 0;
         char local_err[256] = {0};
-        /* API request sends the saved token and asks for the raw markdown. */
+        /* API request sends the saved token and asks for GitHub-rendered HTML. */
         int rc = http_get_text_auth(settings, urls[i], api[i], false, &code, NULL, 0, &body, local_err, sizeof(local_err));
         if (rc == 0 && code == 200) {
             size_t len = body.len;
             if (len > README_MAX_BYTES) {
                 len = README_MAX_BYTES;
                 while (len > 0 && ((unsigned char)body.data[len] & 0xc0) == 0x80) len--;
+                if (api[i]) {
+                    size_t cut = len;
+                    while (cut > 0 && body.data[cut - 1] != '>') cut--;
+                    if (cut > 0) len = cut;
+                }
                 if (out_truncated) *out_truncated = true;
             }
             *out_body = (char *)calloc(1, len + 1);
@@ -754,6 +760,7 @@ int gh_fetch_readme(const app_settings_t *settings, const char *owner, const cha
             }
             if (body.data) memcpy(*out_body, body.data, len);
             sb_free(&body);
+            if (out_html) *out_html = api[i];
             if (out_http_code) *out_http_code = 200;
             return 0;
         }

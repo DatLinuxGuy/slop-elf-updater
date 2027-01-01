@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <time.h>
 
-#define APP_VERSION "1.0.7"
+#define APP_VERSION "1.0.8"
 #define APP_NAME "Slop ELF Updater"
 /* GitHub account that hosts slop-elf-updater. Override at build time with
  * make GITHUB_OWNER=<username>, or change the Community URL in Settings. */
@@ -141,7 +141,7 @@ int gh_fetch_text_fresh(const app_settings_t *settings, const char *url, long *o
                         char **out_body, char *err, size_t err_sz);
 /* Fetch a repository README (max 64 KiB). Returns 0 on success, 1 if not found, -1 on error. */
 int gh_fetch_readme(const app_settings_t *settings, const char *owner, const char *repo,
-                    char **out_body, bool *out_truncated, long *out_http_code, char *err, size_t err_sz);
+                    char **out_body, bool *out_truncated, bool *out_html, long *out_http_code, char *err, size_t err_sz);
 
 /* state.c */
 void state_lock(void);

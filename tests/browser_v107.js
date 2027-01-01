@@ -17,12 +17,12 @@ await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
 await waitFor("document.getElementById('hdrSub') && document.getElementById('hdrSub').textContent.includes('http')");
-assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.7');
+assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.8');
 assert.equal(await ev("document.getElementById('projectLink').href"),'https://github.com/DatLinuxGuy/slop-elf-updater');
 assert.equal(await ev("document.getElementById('projectLink').target"),'_blank');
 assert.equal(await ev("document.querySelector('footer.site a').href"),'https://github.com/DatLinuxGuy/slop-elf-updater');
 await waitFor("document.getElementById('selfUpdatePill').style.display!=='none'");
-assert((await ev("document.getElementById('selfUpdatePill').textContent")).includes('v1.0.8'));
+assert((await ev("document.getElementById('selfUpdatePill').textContent")).includes('v1.0.9'));
 
 await click('#nav-community');
 await waitFor("document.querySelectorAll('#communityList .community-item').length>=1");
@@ -32,7 +32,11 @@ await waitFor("document.getElementById('tab-explore').classList.contains('active
 assert.equal(await ev("document.getElementById('readmeCard').style.display"),'block');
 assert.equal(await ev("document.getElementById('releaseGithubLink').href"),'https://github.com/Swordpdf/ps5-fgng');
 assert.equal(await ev("document.querySelectorAll('#readmeBody script').length"),0);
-assert((await ev("document.getElementById('readmeBody').textContent")).includes('<script>alert(1)<\/script>'));
+assert(!(await ev("document.getElementById('readmeBody').textContent")).includes('<script>'));
+assert(!(await ev("document.getElementById('readmeBody').textContent")).includes('<p align'));
+assert.equal(await ev("document.querySelectorAll('#readmeBody img[onerror]').length"),0);
+assert.equal(await ev("document.querySelector('#readmeBody img').getAttribute('src')"),'https://raw.githubusercontent.com/Swordpdf/ps5-fgng/HEAD/docs/readme/banner.png');
+assert.equal(await ev("document.querySelector('#readmeBody a').getAttribute('href')"),'https://github.com/Swordpdf/ps5-fgng/blob/HEAD/docs/REFERENCE.md');
 assert.equal(await ev("document.querySelectorAll('#readmeBody h1').length"),1);
 assert.equal(await ev("document.querySelectorAll('#readmeBody li').length"),2);
 assert.equal(await ev("document.querySelector('#readmeBody strong').textContent"),'world');
@@ -49,6 +53,6 @@ await click('#selfUpdateDownloadBtn');
 await waitFor("document.getElementById('selfUpdateStatus').textContent.includes('Downloaded')");
 assert.equal(await ev("document.documentElement.scrollWidth<=window.innerWidth"),true,'horizontal overflow');
 assert.deepEqual(errors,[]);
-console.log('[PASS] Chrome v1.0.7: GitHub links, README viewer, self-update pill, and Download Only work on mobile');
+console.log('[PASS] Chrome v1.0.8: GitHub links, README viewer, self-update pill, and Download Only work on mobile');
 }
 main().then(()=>{ws.close();chrome.kill();process.exit(0);},e=>{console.error(e);try{ws.close();}catch{}chrome&&chrome.kill();process.exit(1);});

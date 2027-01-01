@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v1.0.7: cache-busting Community refresh, README endpoint, self-update, community list."""
+"""v1.0.8: cache-busting Community refresh, README endpoint, self-update, community list."""
 import http.server
 import json
 import os
@@ -59,8 +59,16 @@ class Mock(http.server.BaseHTTPRequestHandler):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            data = b"# Title\n\nHello **world** <script>alert(1)</script>\n\n- one\n- two\n"
-            ctype = "text/plain"
+            accept = self.headers.get("Accept") or ""
+            if "html" in accept:
+                data = (b'<div align="center"><p align="center"><img src="docs/readme/banner.png" alt="banner"></p></div>'
+                        b'<h1>Title</h1><p>Hello <strong>world</strong> <script>alert(1)</script>'
+                        b'<img src=x onerror="window.__xss=2"></p><ul><li>one</li><li>two</li></ul>'
+                        b'<p><a href="docs/REFERENCE.md">Reference</a></p>')
+                ctype = "text/html"
+            else:
+                data = b"# Title\n\nHello **world** <script>alert(1)</script>\n\n- one\n- two\n"
+                ctype = "text/plain"
         elif path.startswith("/raw/"):
             if "/limited/" in path and path.endswith("README.md"):
                 data = b"# Fallback README\n"
@@ -139,7 +147,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="ps5_v107_")
     mock = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Mock)
     mock.hits = []
-    mock.self_tag = "v1.0.8"
+    mock.self_tag = "v1.0.9"
     threading.Thread(target=mock.serve_forever, daemon=True).start()
     env = t.Env(tmp, mock)
     original = t.subprocess.Popen
@@ -160,19 +168,21 @@ def main():
         t.passed("Community refresh bypasses caches with a timestamp and no-cache headers, and the browser response is no-store")
 
         readme = env.call("GET", "/api/github/readme?url=owner/demo")
-        assert readme["found"] and "# Title" in readme["markdown"] and "<script>" in readme["markdown"], readme
+        assert readme["found"] and readme["format"] == "html" and '<p align="center">' in readme["html"], readme
+        assert readme["base_raw_url"] == "https://raw.githubusercontent.com/owner/demo/HEAD/", readme
+        assert readme["base_blob_url"] == "https://github.com/owner/demo/blob/HEAD/", readme
         api_hits = [h for h in mock.hits if h["path"].endswith("/readme")]
-        assert api_hits and "raw" in (api_hits[-1]["accept"] or ""), api_hits
+        assert api_hits and "html" in (api_hits[-1]["accept"] or ""), api_hits
         missing = env.call("GET", "/api/github/readme?url=owner/missing-readme")
         assert missing["ok"] and missing["found"] is False, missing
         fallback = env.call("GET", "/api/github/readme?url=owner/limited")
-        assert fallback["found"] and "Fallback README" in fallback["markdown"], fallback
+        assert fallback["found"] and fallback["format"] == "markdown" and "Fallback README" in fallback["markdown"], fallback
         bad = env.call("GET", "/api/github/readme?url=not-a-repo", expect=400)
         t.passed("README endpoint returns markdown, falls back when the API is limited, and rejects invalid repos")
 
         check = env.call("GET", "/api/self-update/check")
-        assert check["current_version"] == "1.0.7", check
-        assert check["latest_version"] == "v1.0.8" and check["update_available"] is True, check
+        assert check["current_version"] == "1.0.8", check
+        assert check["latest_version"] == "v1.0.9" and check["update_available"] is True, check
         assert check["asset_name"] == "slop-elf-updater.elf", check
         assert check["notes"] == "Self update notes", check
         applied = env.call("POST", "/api/self-update/apply", {"restart": False})
@@ -184,13 +194,13 @@ def main():
         assert meta["filename"] == "slop-elf-updater.elf", meta
         t.passed("Self-update check reports a newer release and Download Only saves slop-elf-updater.elf with meta.json")
 
-        mock.self_tag = "v1.0.7"
+        mock.self_tag = "v1.0.8"
         check = env.call("GET", "/api/self-update/check")
         assert check["update_available"] is False, check
         env.call("POST", "/api/self-update/apply", {"restart": False}, expect=409)
         t.passed("Self-update does not offer or apply the current version")
 
-        mock.self_tag = "v1.0.8"
+        mock.self_tag = "v1.0.9"
         elfldr, received = start_elfldr()
         env.call("POST", "/api/settings", {"elfldr_port": elfldr.getsockname()[1]})
         applied = env.call("POST", "/api/self-update/apply", {"restart": True})
@@ -211,7 +221,7 @@ def main():
             pass
         mock.shutdown()
         pass
-    print("\nALL v1.0.7 TESTS PASSED")
+    print("\nALL v1.0.8 TESTS PASSED")
 
 if __name__ == "__main__":
     main()

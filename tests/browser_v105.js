@@ -19,7 +19,7 @@ await send('Runtime.enable');await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
 await send('Page.navigate',{url:base+'/'});
 await waitFor("document.getElementById('hdrSub') && document.getElementById('hdrSub').textContent.includes('http')");
-assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.7');
+assert.equal(await ev("document.getElementById('hdrBadge').textContent"),'v1.0.8');
 await ev("checkUpdates(true)");
 await waitFor("document.getElementById('updateBanner').classList.contains('show')");
 assert.equal(await ev("document.querySelector('#updateBanner [data-action=update-all]').textContent"),'Update All');

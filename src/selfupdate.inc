@@ -224,7 +224,8 @@ static void handle_api_github_readme(int fd, app_ctx_t *ctx, const char *query) 
     bool truncated = false;
     long code = 0;
     char err[256] = {0};
-    int rc = gh_fetch_readme(&settings, owner, repo, &text, &truncated, &code, err, sizeof(err));
+    bool html = false;
+    int rc = gh_fetch_readme(&settings, owner, repo, &text, &truncated, &html, &code, err, sizeof(err));
     strbuf_t sb;
     sb_init(&sb);
     if (rc != 0) {
@@ -243,7 +244,15 @@ static void handle_api_github_readme(int fd, app_ctx_t *ctx, const char *query) 
     sb_puts(&sb, "{\"ok\":true,\"found\":true");
     kv(&sb, "repo", full);
     sb_printf(&sb, ",\"truncated\":%s", truncated ? "true" : "false");
-    kv(&sb, "markdown", text ? text : "");
+    kv(&sb, "format", html ? "html" : "markdown");
+    kv(&sb, html ? "html" : "markdown", text ? text : "");
+    if (html) kv(&sb, "markdown", "");
+    kv(&sb, "default_branch", "HEAD");
+    char base_raw[400], base_blob[400];
+    snprintf(base_raw, sizeof(base_raw), "https://raw.githubusercontent.com/%s/HEAD/", full);
+    snprintf(base_blob, sizeof(base_blob), "https://github.com/%s/blob/HEAD/", full);
+    kv(&sb, "base_raw_url", base_raw);
+    kv(&sb, "base_blob_url", base_blob);
     char link[400];
     snprintf(link, sizeof(link), "https://github.com/%s", full);
     kv(&sb, "github_url", link);
